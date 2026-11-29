@@ -49,6 +49,10 @@ A run only makes the tries that are missing. Anything already on record under th
 
 ![Leaderboard](docs/tui-home.svg)
 
+**Interview: how each model thinks,** alone and with its harness — a profile, not a pass rate. Enter opens a model, then a part, then a question with the judge's evidence.
+
+![Interview](docs/tui-interview.svg)
+
 **Runs: every run,** with the evidence behind each check one key away.
 
 ![Runs](docs/tui-runs.svg)
@@ -57,7 +61,7 @@ A run only makes the tries that are missing. Anything already on record under th
 
 ![Tests](docs/tui-tests.svg)
 
-Keys: `1`–`6` switch tabs, `r` starts a run, `?` lists everything else.
+Keys: `1`–`7` switch tabs, `r` starts a run, `?` lists everything else.
 
 ## What it tests
 

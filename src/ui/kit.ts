@@ -85,7 +85,7 @@ export function meter(rate: number, width: number, color: RGB, extra = 0, dim = 
 export const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
 export const theme = { selectedPrefix: accent, selectedText: accent, description: muted, scrollInfo: faint, noMatch: amber };
 export const italic = (s: string) => `\x1b[3m${s}\x1b[23m`;
-export const tabs = ['Home', 'Live', 'Models', 'Tests', 'Runs', 'Settings'];
+export const tabs = ['Home', 'Interview', 'Live', 'Models', 'Tests', 'Runs', 'Settings'];
 /** Plain names for what a test is graded on; the dimension ids are rubric vocabulary. */
 export const GRADED_ON: Record<Task['dimensions'][number], string> = { correctness: 'correct answer', instructions: 'output format', tools: 'tool use', design: 'code design', hygiene: 'safe-code gate' };
 export const THINKING: ModelConfig['thinking'][] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -169,23 +169,6 @@ export function cards(lines: string[], outer: number, boxed = true, where: numbe
   }
   flush();
   return out;
-}
-/**
- * Cards side by side, each given as card lines (a CARD heading, then its body), sharing `outer`
- * evenly with one column between them. Shorter cards are padded with blank lines below.
- */
-export function besides(blocks: string[][], outer: number, boxed = true): string[] {
-  if (!boxed) return blocks.flatMap((b, i) => [...(i ? [''] : []), ...cards(b, outer, false)]);
-  const n = blocks.length, w = Math.floor((outer - (n - 1)) / n);
-  const drawn = blocks.map(b => cards(b, w));
-  const tall = Math.max(...drawn.map(d => d.length));
-  // Boxed cards grow to the tallest one, so a row of tiles has one bottom edge.
-  const even = drawn.map((d, k) => {
-    if (d.length === tall) return d;
-    const body = d.slice(0, -1), filler = `${edge('│')}${' '.repeat(Math.max(0, w - 2))}${edge('│')}`;
-    return [...body, ...Array.from({ length: tall - d.length }, () => filler), d.at(-1)!];
-  });
-  return Array.from({ length: tall }, (_, i) => even.map(d => padTo(d[i] ?? '', w + 1)).join('').trimEnd());
 }
 /** "r run   P at once" → each key in the accent, its meaning faint, so the eye finds keys first. */
 export function keyHints(text: string, width: number): string {

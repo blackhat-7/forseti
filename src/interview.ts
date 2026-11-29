@@ -281,7 +281,8 @@ export function quoteFound(answer: string, quote: string): boolean {
   }
   return true;
 }
-export type Finding = { id: string; kind: 'merit' | 'defect' | 'check'; value: boolean; weight: number; evidence: string };
+/** `ask` is the checklist question, kept with the verdict so a result explains itself. */
+export type Finding = { id: string; kind: 'merit' | 'defect' | 'check'; value: boolean; weight: number; evidence: string; ask?: string };
 /**
  * The first complete JSON object in a reply. Judges add text after it, and paste multi-line quotes
  * with raw newlines inside strings; both are read rather than thrown away.
@@ -331,8 +332,8 @@ export function parseGrade(text: string, merits: Item[], defects: Item[], answer
     const f = findings.find((x: { id?: unknown }) => x?.id === id) as { value?: unknown; quote?: unknown } | undefined;
     if (!f || typeof f.value !== 'boolean') throw new Error(`Judge skipped ${id}`);
     const quote = typeof f.quote === 'string' ? f.quote.slice(0, 400) : '';
-    if (f.value && !quoteFound(answer, quote)) return { id: item.id, kind, value: false, weight: item.weight, evidence: `discarded: quote not in answer: ${quote}` };
-    return { id: item.id, kind, value: f.value, weight: item.weight, evidence: f.value ? quote : '' };
+    if (f.value && !quoteFound(answer, quote)) return { id: item.id, kind, value: false, weight: item.weight, evidence: `discarded: quote not in answer: ${quote}`, ask: item.ask };
+    return { id: item.id, kind, value: f.value, weight: item.weight, evidence: f.value ? quote : '', ask: item.ask };
   };
   return [...merits.map(i => read(i, 'merit')), ...defects.map(i => read(i, 'defect'))];
 }
@@ -396,10 +397,15 @@ export function extractHtml(answer: string): string | undefined {
   const bare = /<!doctype html[\s\S]*<\/html>/i.exec(answer) ?? /<html[\s\S]*<\/html>/i.exec(answer);
   return bare?.[0];
 }
+/** What each page check asks, in words. */
+export const CHECK_NAMES: Record<string, string> = {
+  'no-errors': 'runs without script errors', offline: 'works with no network', 'fits-phone': 'fits a phone screen', 'viewport-meta': 'declares a phone viewport',
+  'tap-targets': 'has tap targets of 36 px or more', responds: 'reacts to a tap', 'fits-desktop': 'fits a desktop screen',
+};
 export function checkFindings(report: PageReport): Finding[] {
   return Object.entries(CHECK_WEIGHTS).map(([id, weight]) => {
     const c = report.checks.find(x => x.id === id);
-    return { id, kind: 'check' as const, value: c?.passed ?? false, weight, evidence: c ? c.evidence : 'not measured' };
+    return { id, kind: 'check' as const, value: c?.passed ?? false, weight, evidence: c ? c.evidence : 'not measured', ask: CHECK_NAMES[id] };
   });
 }
 
@@ -412,6 +418,8 @@ export type ProbeResult = {
 export type PairResult = { pair: string; sample: number; inventive?: number; careful?: number; score?: number; error?: string };
 export type ModelResult = {
   model: string; label: string; provider: string; thinking: ModelConfig['thinking']; probes: ProbeResult[]; pairs: PairResult[];
+  /** The local model that answered, when a local server did: pairs a model alone with the same model behind a wrapper. */
+  served?: string;
   parts: Partial<Record<Part, number>>; overall?: number; interval?: [number, number]; tokens: number; ms: number; note?: string;
 };
 export type InterviewOptions = { mode: Mode; repeat: number; parallel: number; timeout: number; maxTokens: number; parts: Part[]; probes?: string[] };
@@ -475,6 +483,7 @@ export type Deps = {
   ask: (model: ModelConfig) => Ask; judge: JudgeAsk;
   /** Recorded with the scores: a different judge is a different experiment. */
   judgeName: string;
+  servedFor?: (model: ModelConfig) => string | undefined;
   inspect?: (html: string, outDir: string) => Promise<PageReport>;
   log?: (line: string) => void;
 };
@@ -520,7 +529,8 @@ export async function runInterview(root: string, bank: Bank, models: ModelConfig
     } catch (e) { result.status = 'judge-error'; result.error = safeError(e); }
   };
   await Promise.all(models.map(async model => {
-    const entry: ModelResult = { model: model.id, label: model.label, provider: model.provider, thinking: model.thinking, probes: [], pairs: [], parts: {}, tokens: 0, ms: 0 };
+    const served = deps.servedFor?.(model);
+    const entry: ModelResult = { model: model.id, label: model.label, provider: model.provider, thinking: model.thinking, probes: [], pairs: [], parts: {}, tokens: 0, ms: 0, ...(served ? { served } : {}) };
     interview.models.push(entry);
     let ask: Ask;
     try { ask = deps.ask(model); } catch (e) { entry.note = safeError(e); log(`${model.id}: not run: ${entry.note}`); save(); return; }
@@ -628,7 +638,7 @@ export async function interviewCommand(root: string, config: { models: ModelConf
     };
     const models = found.models.filter(m => !m.note).map(m => ({ id: m.model, label: m.label, provider: m.provider, model: m.model, auth: 'none' as const, enabled: true, thinking: m.thinking }));
     const result = await runInterview(root, bank, models, { ...found.options, repeat: 1 },
-      { ask: replay, judge: judgeAsk(judge, found.options.timeout * 1000, scratch), judgeName: `${judge.provider}/${judge.model}`, inspect: chrome ? (html, out) => inspectPage(html, out, { chrome }) : undefined, log: line => console.log(clean(line)) });
+      { ask: replay, judge: judgeAsk(judge, found.options.timeout * 1000, scratch), judgeName: `${judge.provider}/${judge.model}`, servedFor: model => found.models.find(m => m.model === model.id)?.served, inspect: chrome ? (html, out) => inspectPage(html, out, { chrome }) : undefined, log: line => console.log(clean(line)) });
     console.log(`\n${clean(interviewReport(result))}\n\nRegraded ${found.id}; saved interviews/${result.id}/interview.json`); return;
   }
   if (action) throw new Error('Usage: npm run interview -- [list | report [ID] | regrade ID] [--mode bare|harness] [--models ID[=LEVEL],...] [--parts ...] [--probes ...] [--judge provider/model] [--repeat N] [--parallel N]');
@@ -662,7 +672,8 @@ export async function interviewCommand(root: string, config: { models: ModelConf
     if (options.mode === 'harness' && m.provider !== 'claude-code') throw new Error(`${m.id}: harness mode runs Claude Code models; reach a local server's model through a wrapper such as claude-local`);
   }
   const judge = judgeFrom(config.judge, values.judge);
-  const served = models.some(m => m.provider === LOCAL) ? await listLocalModels(config.local.url) : [];
+  // A wrapper such as claude-local runs whatever the local server serves; record which model that was.
+  const served = models.some(m => m.provider === LOCAL || m.command) ? await listLocalModels(config.local.url) : [];
   const contexts = Object.fromEntries(served.flatMap(m => (m.contextWindow ? [[m.id, m.contextWindow]] : [])));
   const scratch = localDir(root, '.tmp/interview');
   const chrome = findChrome();
@@ -677,6 +688,7 @@ export async function interviewCommand(root: string, config: { models: ModelConf
       return model.provider === 'claude-code' ? claudeCodeAsk(model, scratch, options.timeout * 1000) : piAsk(model, config.local.url, contexts, options.maxTokens, options.timeout * 1000);
     },
     judge: judgeCall,
+    servedFor: model => (model.provider === LOCAL ? model.model : model.command ? served[0]?.id : undefined),
     inspect: (html, outDir) => inspectPage(html, outDir, { chrome }),
     log: line => console.log(clean(line)),
   };

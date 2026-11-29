@@ -12,13 +12,14 @@ import { DEFAULT_OPTIONS } from './config.ts';
 import { LOCAL } from './local.ts';
 import type { AuthInfo, ModelConfig, Run, RunOptions, Task } from './types.ts';
 export { terminalText, terminalReport } from './ui/kit.ts';
-import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, PALETTE, accent, teal, green, amber, rose, muted, faint, bold, gold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, TURNS, PARALLEL, dot, CARD, END, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, glowline, gradient, besides, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table, nick, runWhen, statusInk, tierTag, TIER_INK, meter } from './ui/kit.ts';
+import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, PALETTE, accent, teal, green, amber, rose, muted, faint, bold, gold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, TURNS, PARALLEL, dot, CARD, END, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, glowline, gradient, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table, nick, runWhen, statusInk, tierTag, TIER_INK, meter } from './ui/kit.ts';
 import { comparisonPage, runLine } from './ui/board.ts';
 import { LiveWatch } from './ui/live.ts';
 import { LiveView, homeCard } from './ui/running.ts';
+import { InterviewBoard } from './ui/interview.ts';
 
-/** Tab positions, in the order `tabs` names them and keys 1–6 select them. */
-const HOME = 0, LIVE = 1, MODELS = 2, TESTS = 3, RUNS = 4, SETTINGS = 5;
+/** Tab positions, in the order `tabs` names them and keys 1–7 select them. */
+const HOME = 0, INTERVIEW = 1, LIVE = 2, MODELS = 3, TESTS = 4, RUNS = 5, SETTINGS = 6;
 /** The header's brand mark; `headerHits` needs its exact width to know where the pills start. */
 const BRAND = '◆ forseti';
 type UIApp = Pick<App, 'root' | 'version' | 'config' | 'suite' | 'runs' | 'catalog' | 'localModels' | 'persist' | 'refresh' | 'run' | 'compare' | 'exportReport' | 'leaderboard' | 'addModel' | 'addTest' | 'authFor' | 'setLocalUrl' | 'probeLocal'>;
@@ -31,7 +32,11 @@ export class Dashboard implements Component, Focusable {
   private input = new Input({ prompt: '› ' });
   private list?: SelectList;
   private tab = HOME;
-  private selection = [0, 0, 0, 0, 0, 0];
+  private selection = [0, 0, 0, 0, 0, 0, 0];
+  private interviews?: InterviewBoard;
+  /** Whether the last header drew its tabs closed up; clicks on the tabs follow what was drawn. */
+  private compactTabs = false;
+  private interview(): InterviewBoard { return (this.interviews ??= new InterviewBoard(this.app.root)); }
   private dialog?: Dialog;
   private message = '';
   /** Why the last attempt produced no run at all. Cleared when the next one starts. */
@@ -160,6 +165,8 @@ export class Dashboard implements Component, Focusable {
       if (this.dialog) this.close();
       // A zoomed try is the innermost thing open on Live, so leaving it comes before the run.
       else if (this.tab === LIVE && !key('ctrl+c') && this.liveView.leave()) return;
+      // An interview drill-down is open the same way: esc climbs one level before it can quit.
+      else if (this.tab === INTERVIEW && !key('ctrl+c') && this.interview().back()) return;
       else if (this.controller && data === 'q') this.message = 'A run is in progress. Press esc to cancel it.';
       // Cancelling throws away the tries not yet made, so it is asked, never done on one key.
       else if (this.controller || (this.live && key('escape'))) this.dialog = 'cancel'; else if (this.refreshing && data === 'q') this.message = 'Refreshing metadata. Press esc to stop waiting.';
@@ -169,12 +176,13 @@ export class Dashboard implements Component, Focusable {
     if (this.dialog) { if (!this.controller || this.dialog === 'cancel') this.dialogKey(data); return; }
     // Looking around is always allowed. A run is long, and being pinned to one screen while it
     // works is why a cancelled run felt like it had vanished.
-    if (key('tab') || key('shift+tab') || key('left') || key('right') || /^[1-6]$/.test(data)) {
-      this.tab = /^[1-6]$/.test(data) ? Number(data) - 1 : (this.tab + (key('shift+tab') || key('left') ? tabs.length - 1 : 1)) % tabs.length;
+    if (key('tab') || key('shift+tab') || key('left') || key('right') || /^[1-7]$/.test(data)) {
+      this.tab = /^[1-7]$/.test(data) ? Number(data) - 1 : (this.tab + (key('shift+tab') || key('left') ? tabs.length - 1 : 1)) % tabs.length;
       return;
     }
     if (data === '?') { this.dialog = 'help'; return; }
     if (this.tab === LIVE && this.liveView.key(data, this.watcher.open)) return;
+    if (this.tab === INTERVIEW && this.interview().key(data)) return;
     if (key('down') || data === 'j' || key('up') || data === 'k') {
       const rows = this.listLength();
       this.selection[this.tab] = Math.max(0, Math.min(rows - 1, this.selection[this.tab]! + (key('up') || data === 'k' ? -1 : 1)));
@@ -256,31 +264,25 @@ export class Dashboard implements Component, Focusable {
    * latest run. Four small cards on a wide terminal, two by two on a medium one, one line each when
    * narrow. Every figure is the board's own, so a tile never claims more than the chart below it.
    */
-  private glance(board: Run | null, outer: number, boxed: boolean): string[] {
-    const tiles: { title: string; value: string; note: string }[] = [];
+  /**
+   * The answer before the chart, in two lines at the top of the leaderboard: who leads and by how
+   * much, then the evidence and the latest run. It replaces four tiles that said the same in boxes.
+   */
+  private headline(board: Run | null, inner: number): string[] {
     const ranked = board ? ranking(scorecards([board]).cards).filter(r => !r.card.synthetic) : [];
     const placed = ranked.filter((r): r is { card: ModelCard; rank: number } => r.rank !== null);
     const first = placed.filter(r => r.rank === 1), best = placed[0], next = placed[1];
-    if (!best) tiles.push({ title: 'Leader', value: muted('No ranking yet'), note: board ? 'a model needs finished tries on half the tasks' : 'press r to start' });
-    else if (first.length > 1) tiles.push({ title: 'Leader', value: bold(`${first.length}-way tie`), note: first.map(r => nick(r.card.label)).join(' · ') });
-    else tiles.push({ title: 'Leader', value: `${gold('★')} ${bold(nick(best.card.label))}`, note: `${pct(best.card.score)} of tasks solved` });
     const gap = best && next ? separated(best.card, next.card) : null;
-    tiles.push(gap
-      ? { title: 'Lead', value: gap.clear ? green(bold(`+${Math.round(gap.gap * 100)} pts`)) : muted(`${Math.round(gap.gap * 100)} pts`), note: `${gap.clear ? 'clear over' : 'within noise of'} ${nick(next!.card.label)}` }
-      : { title: 'Lead', value: muted('—'), note: 'needs two ranked models' });
+    const lead = !best ? muted(board ? 'No ranking yet: a model needs finished tries on half the tasks.' : 'No ranking yet. Press r to start.')
+      : first.length > 1 ? `${bold(`${first.length}-way tie`)}${faint(' · ')}${first.map(r => nick(r.card.label)).join(faint(' · '))}`
+      : `${gold('★')} ${bold(nick(best.card.label))} ${muted(`leads with ${pct(best.card.score)} solved`)}${gap && next ? `${faint(' · ')}${gap.clear ? green(`+${Math.round(gap.gap * 100)} pts clear of`) : muted(`${Math.round(gap.gap * 100)} pts, within noise of`)} ${muted(nick(next.card.label))}` : ''}`;
     const done = board?.trials.filter(t => FINISHED.includes(t.status)).length ?? 0;
-    tiles.push({ title: 'Evidence', value: bold(`${done} ${done === 1 ? 'try' : 'tries'}`), note: board ? `${count(board.tasks.length, 'task')} · ${count(ranked.length, 'model')}` : 'nothing on record' });
-    const live = this.live, last = this.app.runs[0];
-    if (live) tiles.push({ title: 'Live', value: green(bold(`${live.trials.length} of ${live.planned}`)), note: `${live.planned ? Math.round((live.trials.length / live.planned) * 100) : 0}% · ${count(this.watcher.open.length, 'try')} going` });
-    else if (last) {
-      const scores = scorecards([last]).cards.map(c => `${nick(c.label)} ${pct(c.score)}`).join(' · ');
-      tiles.push({ title: 'Last run', value: `${bold(runWhen(last.id))} ${statusInk(last.status)(last.status === 'completed' ? '✓' : plain(last.status))}`, note: scores });
-    } else tiles.push({ title: 'Last run', value: muted('none yet'), note: 'r reviews the next one' });
-    if (!boxed) return tiles.map(t => truncateToWidth(`${muted(t.title.padEnd(10))}${t.value}  ${faint(plain(t.note))}`, outer));
-    const perRow = outer >= 100 ? 4 : 2, room = Math.floor((outer - perRow + 1) / perRow) - 4;
-    // A note gets two lines, so a model name is not cut where one line would do.
-    const card = (t: typeof tiles[number]) => [`${CARD}${t.title}\u0000`, t.value, ...wrapTextWithAnsi(plain(t.note), room).map((l, i, all) => (i === 1 && all.length > 2 ? `${l.replace(/[\s·]+$/, '')} …` : l)).slice(0, 2).map(faint)];
-    return Array.from({ length: Math.ceil(tiles.length / perRow) }, (_, r) => besides(tiles.slice(r * perRow, r * perRow + perRow).map(card), outer)).flat();
+    const last = this.app.runs[0];
+    const recent = this.live ? green(`live ${this.live.trials.length} of ${this.live.planned}`)
+      : last ? `${faint(`last run ${runWhen(last.id)}`)} ${statusInk(last.status)(last.status === 'completed' ? '✓' : plain(last.status))}` : faint('no runs yet');
+    // The chart's own first line names the tasks and models; this line adds what it does not.
+    const evidence = board ? faint(`${done} ${done === 1 ? 'try' : 'tries'} on record · `) : '';
+    return [truncateToWidth(lead, inner), truncateToWidth(evidence + recent, inner)];
   }
   /** The board's model cards in rank order, memoised like the chart: Tests reads them on every row. */
   private boardCards(): ModelCard[] {
@@ -491,14 +493,15 @@ export class Dashboard implements Component, Focusable {
     if (this.dialog) return '';
     if (this.tab === LIVE && (this.controller || this.live)) return this.liveView.hints(this.watcher.open) || 'tabs still work · edits wait for the run';
     if (this.controller) return 'tabs and ↑↓ still work · edits wait for the run';
-    return [
-      'r run   − + tries   l lane   t limit   T turns   p cache   P at once',
-      'r run   L leaderboard',
-      'space toggle   a add   d remove',
-      'space toggle   a add   d remove   u restore',
-      'space select   c compare   L leaderboard   ⏎ evidence   e export',
-      'space change   − + rounds',
-    ][this.tab]!;
+    if (this.tab === INTERVIEW) return this.interview().hints();
+    return {
+      [HOME]: 'r run   − + tries   l lane   t limit   T turns   p cache   P at once',
+      [LIVE]: 'r run   L leaderboard',
+      [MODELS]: 'space toggle   a add   d remove',
+      [TESTS]: 'space toggle   a add   d remove   u restore',
+      [RUNS]: 'space select   c compare   L leaderboard   ⏎ evidence   e export',
+      [SETTINGS]: 'space change   − + rounds',
+    }[this.tab] ?? '';
   }
 
   /**
@@ -544,11 +547,19 @@ export class Dashboard implements Component, Focusable {
       : `${count(this.models().length, 'model')} · ${count(this.enabledTasks().length, 'test')} · ${tries(this.options.repeat)}`;
     // One line: the name, the tabs as pills with the active one filled, and the run's status.
     const busy = Boolean(this.controller || this.live);
-    const pills = tabs.map((t, i) => (i === this.tab ? pill(` ${t} `) : muted(` ${t} `))).join(' ');
-    const brand = `${bold(gradient(BRAND, PALETTE.accent, PALETTE.cyan))}  ${pills}`;
     // A live run gets a filled LIVE chip when there is room for it, else a green dot.
     const live = `${chip(CHIP_GREEN, '● LIVE')} ${green(summary)}`;
-    const status = width < 72 ? '' : !busy ? faint(summary) : width_(brand) + width_(live) + 2 <= outer ? live : green(`● ${summary}`);
+    const header = (compact: boolean) => {
+      const pills = tabs.map((t, i) => (i === this.tab ? pill(` ${t} `) : muted(compact ? t : ` ${t} `))).join(' ');
+      const brand = `${bold(gradient(compact ? BRAND[0]! : BRAND, PALETTE.accent, PALETTE.cyan))}  ${pills}`;
+      const status = width < 72 ? '' : !busy ? faint(summary) : width_(brand) + width_(live) + 2 <= outer ? live : green(`● ${summary}`);
+      return { brand, status, fits: width_(brand) + width_(status) + 2 <= outer };
+    };
+    // Seven tabs leave a running run's status no room at 80 columns; the tabs close up (the
+    // brand keeps only its mark) rather than hide the run. Idle, the summary is the one to give way.
+    const full = header(false), tight = header(true);
+    this.compactTabs = !full.fits && busy && tight.fits;
+    const { brand, status } = this.compactTabs ? tight : full;
     row();
     row(spreadAt(brand, status, outer));
     row(glowline(outer));
@@ -568,10 +579,9 @@ export class Dashboard implements Component, Focusable {
       // The answer comes first: who leads, by how much, on what evidence, then the chart behind it.
       const board = this.app.leaderboard();
       row();
-      this.glance(board, outer, boxed).forEach(row);
-      row();
       const version = harnessVersions(this.app.root).find(v => v.version === this.app.version);
       head(version ? `Leaderboard · harness v${version.version}` : 'Leaderboard', `${board ? 'L for the full page · ' : ''}V for older versions`);
+      this.headline(board, inner).forEach(line => row(line));
       if (version) prose(`${version.date} · ${version.note}`, faint);
       row();
       if (board) this.miniChart(board, inner).forEach(line => row(line));
@@ -582,7 +592,6 @@ export class Dashboard implements Component, Focusable {
       const shape = `${count(enabled.length, 'model')} × ${count(this.enabledTasks().length, 'test')} × ${tries(this.options.repeat)}`;
       wrap(`${shape} · ${this.options.lane} lane · ${this.options.timeout}s · ${this.options.maxTurns} turns · cache ${this.options.cache ? 'on' : 'off'} · ${this.app.config.parallel ?? 1} at once`, Math.min(inner, MAX_TEXT))
         .forEach(line => row(line.startsWith(shape) ? bold(shape) + muted(line.slice(shape.length)) : muted(line)));
-      prose('Tries already on record under the same conditions are skipped.', faint);
       row(creditLine([
         ...enabled.map(m => ({ label: plain(m.label), auth: this.app.authFor(m) })),
         ...(this.app.config.judge.enabled ? [{ label: 'reviewer', auth: this.app.authFor({ ...this.app.config.judge, id: 'judge', label: 'judge', enabled: true }) }] : []),
@@ -668,6 +677,13 @@ export class Dashboard implements Component, Focusable {
         row();
       }
       prose('Validate a reviewer before trusting it: npm run test:judge reports how often it agrees with your recorded standard.', faint);
+    } else if (this.tab === INTERVIEW) {
+      row();
+      const view = this.interview().render(inner);
+      for (const [i, line] of view.lines.entries()) {
+        for (const h of view.hits.filter(h => h.line === i)) this.pending.push({ at: lines.length, x0: h.x0, x1: h.x1, act: h.act });
+        row(line);
+      }
     } else {
       const run = this.app.runs[this.selection[RUNS]!];
       // The selected run sits under the list with its headline table, so a run is found by what
@@ -713,6 +729,7 @@ export class Dashboard implements Component, Focusable {
     // The same two keys do the same thing at every level, so the hint names both every time.
     const leave = this.dialog ? (this.typing() ? `${accent('esc')} ${faint('back')}` : `${accent('esc · q')} ${faint('back')}`)
       : this.tab === LIVE && this.liveView.zoomed ? `${accent('esc · q')} ${faint('back')}`
+      : this.tab === INTERVIEW && this.interview().nested ? `${accent('esc · q')} ${faint('back')}`
       : busy && (this.tab === HOME || this.tab === LIVE) ? `${accent('esc')} ${faint('cancel')}` : `${accent('?')} ${faint('keys')}   ${accent('esc · q')} ${faint('quit')}`;
     row(spreadAt(keyHints(this.keys(), Math.max(1, outer - width_(leave) - 3)), leave, outer));
     return { footerStart, lines: lines.map(line => {
@@ -725,9 +742,10 @@ export class Dashboard implements Component, Focusable {
   }
   /** Each tab's pill in the header row, where `draw` puts it: margin, name, two spaces, then pills one space apart. */
   private headerHits(): typeof this.hits {
-    let x = 2 + width_(BRAND) + 2;
+    let x = 2 + (this.compactTabs ? 1 : width_(BRAND)) + 2;
     return tabs.map((t, i) => {
-      const hit = { region: 'header' as const, line: 1, x0: x, x1: x + t.length + 2, act: () => { this.tab = i; } };
+      const padded = !this.compactTabs || i === this.tab;
+      const hit = { region: 'header' as const, line: 1, x0: x, x1: x + t.length + (padded ? 2 : 0), act: () => { this.tab = i; } };
       x = hit.x1 + 1;
       return hit;
     });
@@ -850,10 +868,11 @@ export class Dashboard implements Component, Focusable {
       head('Keys');
       row();
       for (const [keys, what] of [
-        ['tab · 1–5', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
+        ['tab · ←→ · 1–7', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
+        ['⏎ l · h · t', 'interview: open, back, alone / with tools'],
         ['a', 'add model or test'], ['d', 'remove, with confirmation'], ['u', 'restore last removed test'],
         ['r', 'review preflight'], ['− +', 'tries per test, or reviewer rounds on Settings'], ['l', 'tools / prompt lane'],
-        ['p', 'prompt caching on / off'], ['P', 'tries at once: 1, 2, 4, 8 (saved; local models one at a time)'], ['t · T', 'time limit · turn limit per trial'], ['5', 'settings: design reviewer, local server'], ['R', 'refresh metadata, sends nothing'],
+        ['p', 'prompt caching on / off'], ['P', 'tries at once: 1, 2, 4, 8 (saved; local models one at a time)'], ['t · T', 'time limit · turn limit per trial'], ['7', 'settings: design reviewer, local server'], ['R', 'refresh metadata, sends nothing'],
         ['c · ⏎ · e', 'runs: compare, evidence, export'], ['L', 'leaderboard of every comparable try, from any tab'], ['m', 'comparison: summary / full report'], ['a', 'comparison: show / fold tasks every model solved'], ['←→', 'evidence: previous / next trial'],
         ['space · b', 'report: page down / up'], ['gg · G', 'report: jump to top / bottom'], ['esc · q', 'leave what you are looking at: close a panel, else quit'], ['esc during a run', 'asks, then cancels it, keeping completed evidence'], ['during a run', 'tabs and ↑↓ work; edits wait'], ['ctrl+c', 'quit'],
       ] as const) row(`${accent(keys)}${' '.repeat(Math.max(2, 14 - keys.length))}${muted(what)}`);

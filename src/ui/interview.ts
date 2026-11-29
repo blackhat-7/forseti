@@ -1,0 +1,383 @@
+/**
+ * The Interview tab. The interview is not a pass rate, so it is not a leaderboard: each model gets a
+ * profile across the five parts, its score alone and with its harness, and the reasons behind the
+ * numbers, down to the judge's own evidence. Four levels, each one screen: every model, one model,
+ * one part, one question.
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { matchesKey, truncateToWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { BANK, extractHtml, listInterviews, PARTS, type Finding, type Interview, type ModelResult, type Part, type Probe, type ProbeResult } from '../interview.ts';
+import { accent, amber, BAND, bold, CARD, faint, green, MAX_TEXT, muted, nick, padTo, pill, plain, rose, terminalText, UNBAND, width_ } from './kit.ts';
+import type { Hit } from './running.ts';
+
+export type { Hit };
+export type Mode = 'alone' | 'tools';
+export type InterviewRow = { key: string; label: string; alone?: ModelResult; tools?: ModelResult; aloneAt?: Interview; toolsAt?: Interview };
+
+/**
+ * Each model's newest scored result alone and with tools, on the newest question bank. A regrade is
+ * newer than the run it regraded, so it supersedes it. A model alone and the same model behind a
+ * wrapper share a row through the local model that served both.
+ */
+export function interviewRows(interviews: Interview[]): InterviewRow[] {
+  const finished = interviews.filter(i => i.finished).sort((a, b) => b.created.localeCompare(a.created));
+  const bank = finished[0]?.bank;
+  const rows = new Map<string, InterviewRow>();
+  for (const interview of finished.filter(i => i.bank === bank)) {
+    const mode: Mode = interview.options.mode === 'harness' ? 'tools' : 'alone';
+    for (const m of interview.models.filter(x => x.overall !== undefined)) {
+      const key = m.served ?? m.model;
+      const row = rows.get(key) ?? { key, label: nick(m.label) };
+      if (row[mode]) continue;
+      if (mode === 'alone') { row.alone = m; row.aloneAt = interview; row.label = nick(m.label); }
+      else { row.tools = m; row.toolsAt = interview; }
+      rows.set(key, row);
+    }
+  }
+  const best = (r: InterviewRow) => r.alone?.overall ?? r.tools?.overall ?? 0;
+  return [...rows.values()].sort((a, b) => best(b) - best(a));
+}
+
+/** A checklist question as a short need: "Does the plan back up first (for example …)?" → "Back up first". */
+export function need(ask: string): string {
+  const short = ask.replace(/\s*\((?:for example|e\.g\.)[^)]*\)/gi, '').replace(/\?\s*$/, '')
+    .replace(/^(?:does|do|is|are)\s+(?:the\s+)?(?:plan|answer|code|done-check|input code|picked concept|layout|game|page|it)\s+/i, '').trim();
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
+const score = (x: number | undefined) => (x === undefined ? '  ·' : String(Math.round(x * 100)).padStart(3));
+const ink = (x: number) => (x >= 0.75 ? green : x >= 0.5 ? amber : rose);
+const BLOCKS = '▁▂▃▄▅▆▇█';
+/** Five glyphs, one per part in PARTS order: the shape of a model's judgment at a glance. */
+export function profile(m: ModelResult, gap = ' '): string {
+  return PARTS.map(p => {
+    const x = m.parts[p];
+    return x === undefined ? faint('·') : ink(x)(BLOCKS[Math.max(0, Math.min(7, Math.round(x * 8) - 1))]!);
+  }).join(gap);
+}
+function bar(x: number, width: number): string {
+  const cells = Math.max(0, Math.min(1, x)) * width, full = Math.floor(cells), part = Math.round((cells - full) * 8);
+  const tip = part > 0 && full < width ? '▏▎▍▌▋▊▉█'[part - 1]! : '';
+  return ink(x)('█'.repeat(full) + tip) + faint('░'.repeat(Math.max(0, width - full - (tip ? 1 : 0))));
+}
+const half = (m: ModelResult) => (m.interval ? `±${Math.round(((m.interval[1] - m.interval[0]) / 2) * 100)}` : '');
+const delta = (a?: ModelResult, b?: ModelResult) => {
+  if (a?.overall === undefined || b?.overall === undefined) return '';
+  const d = Math.round(b.overall * 100) - Math.round(a.overall * 100);
+  return (d > 0 ? green : d < 0 ? rose : faint)(`${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)}`);
+};
+const probeName = (id: string) => id.replace(/-/g, ' ');
+// Concept-by-concept freshness is the creativity score, not a missed need.
+const GENERIC = /^(?:fresh-\d|pick)$/;
+
+type Miss = { probe: string; finding: Finding };
+/** The heaviest needs a model missed and the bad calls it made, in the order the probes were asked. */
+export function reasons(m: ModelResult): { missed: Miss[]; bad: Miss[]; pages: Miss[] } {
+  const all = m.probes.flatMap(p => (p.findings ?? []).map(finding => ({ probe: p.probe, finding })));
+  const missed = all.filter(x => x.finding.kind === 'merit' && !x.finding.value && !GENERIC.test(x.finding.id)).sort((a, b) => b.finding.weight - a.finding.weight);
+  return { missed, bad: all.filter(x => x.finding.kind === 'defect' && x.finding.value).sort((a, b) => b.finding.weight - a.finding.weight), pages: all.filter(x => x.finding.kind === 'check' && !x.finding.value) };
+}
+
+const MODE: Record<Mode, string> = { alone: 'alone', tools: 'with tools' };
+/** Why a probe has no checklist: it was never judged, or it gave nothing to judge. */
+const UNSCORED: Record<ProbeResult['status'], string> = { scored: '', cut: 'cut at the output limit, scored 0', 'no-answer': 'no answer, scored 0', error: 'not scored: the call failed', 'judge-error': 'not scored: the judge failed' };
+const ANSWER_LINES = 14;
+/** Plain text cut to a width with a one-column ellipsis, so it still pads and paints as plain text. */
+const clip = (s: string, width: number) => truncateToWidth(s, width, '…').replaceAll('\x1b[0m', '');
+const questionName = (p: ProbeResult) => `${probeName(p.probe)}${p.sample ? ` #${p.sample + 1}` : ''}`;
+const quote = (evidence: string) => (evidence ? `“${plain(evidence)}”` : '');
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
+/** The question column of a list of misses: as wide as its longest name, within a third of the screen. */
+const nameColumn = (xs: Miss[], width: number) => Math.min(22, Math.floor(width / 3), Math.max(8, ...xs.map(x => probeName(x.probe).length)) + 2);
+/** A part as name, score and bar: the preview's lines and the model's rows. */
+function partLine(m: ModelResult, p: Part, barWidth: number): string {
+  const x = m.parts[p];
+  return `${padTo(muted(p), 12)}${x === undefined ? faint('  ·') : ink(x)(score(x))}${barWidth ? `  ${x === undefined ? ' '.repeat(barWidth) : bar(x, barWidth)}` : ''}`;
+}
+
+/** "Interview › Claude opus › craft": the trail faint, the current level in the title's own colour. The oldest steps give way first. */
+function crumbs(trail: string[], room: number): string {
+  let from = 0;
+  while (from < trail.length - 1 && width_(trail.slice(from).join(' › ')) + (from ? 4 : 0) > room) from++;
+  const kept = trail.slice(from);
+  return faint([...(from ? ['…'] : []), ...kept.slice(0, -1), ''].join(' › ')) + kept.at(-1)!;
+}
+/** Every model in the same mode on one measure, best first, the one on screen in full colour. */
+function across(rows: InterviewRow[], mode: Mode, current: InterviewRow, measure: (m: ModelResult) => number | undefined): string[] {
+  return rows.flatMap(r => {
+    const m = mode === 'tools' ? r.tools : r.alone, x = m && measure(m);
+    return x === undefined ? [] : [{ r, x }];
+  }).sort((a, b) => b.x - a.x).map(({ r, x }) => {
+    const text = `${clip(r.label, 18)} ${Math.round(x * 100)}`;
+    return r === current ? text : faint(text);
+  });
+}
+
+/** Lines for the Dashboard to frame, and what a click on each does. Every line but a card's heading fits `width`. */
+class Page {
+  lines: string[] = [];
+  hits: Hit[] = [];
+  width: number;
+  constructor(width: number) { this.width = width; }
+  card(title: string, right = ''): void { this.lines.push(`${CARD}${title}\u0000${right}`); }
+  line(text = ''): void { this.lines.push(truncateToWidth(text, this.width, '…')); }
+  /** Wrapped text, painted line by line so a colour never runs into the frame, and no wider than prose reads well. */
+  prose(text: string, paint: (s: string) => string = s => s, indent = 0): void {
+    for (const l of wrapTextWithAnsi(text, Math.max(1, Math.min(this.width, MAX_TEXT) - indent))) this.line(' '.repeat(indent) + paint(l));
+  }
+  /** A lead, then items a faint dot apart, wrapped between items so that none is split. */
+  flow(lead: string, items: string[], indent = 2): void {
+    const room = Math.min(this.width, MAX_TEXT) - indent, done: string[] = [];
+    let line = lead;
+    for (const [i, item] of items.entries()) {
+      const joined = `${line}${i ? faint(' · ') : ' '}${item}`;
+      if (width_(joined) <= room) line = joined; else { done.push(line); line = item; }
+    }
+    for (const l of [...done, line]) this.line(' '.repeat(indent) + l);
+  }
+  /** A list row: a band and an accent bar when selected; a click selects it, a double click opens it. */
+  row(text: string, selected: boolean, act: (clicks: number) => void): void {
+    this.hits.push({ line: this.lines.length, x0: 0, x1: this.width, act });
+    if (!selected) { this.line(`  ${text}`); return; }
+    // A cell cut short ends in a full reset, so the band starts again after it.
+    const cut = truncateToWidth(`${accent('▌')} ${text}`, this.width, '…').replaceAll('\x1b[0m', `\x1b[0m${BAND}`);
+    this.lines.push(`${BAND}${cut}${' '.repeat(Math.max(0, this.width - width_(cut)))}${UNBAND}`);
+  }
+  /** A heading with a faint note, then each miss: the question it came from, faint, and the need. */
+  misses(title: string, note: string, xs: Miss[], nameWidth: number, paint: (s: string) => string = s => s): void {
+    this.line(`${muted(title)}${faint(`  ·  ${note}`)}`);
+    for (const x of xs) this.line(`  ${padTo(faint(clip(probeName(x.probe), nameWidth - 1)), nameWidth)}${paint(need(x.finding.ask ?? x.finding.id))}`);
+  }
+}
+
+/** What the selection points at, clamped to what exists now. */
+type Here = { rows: InterviewRow[]; row: InterviewRow; m: ModelResult; mode: Mode; asked: Interview; part: Part; probes: ProbeResult[]; probe?: ProbeResult };
+
+/**
+ * Every model, then one model, one part, one question. Selections are kept per level, so going back
+ * returns to the row you left and `t` swaps alone for with tools without moving. The view's own keys
+ * count as used even where they do nothing, so they never fall through to the run options that
+ * share their letters.
+ */
+export class InterviewBoard {
+  private root: string;
+  private stamp = '';
+  private cached: InterviewRow[] = [];
+  private prompts?: Map<string, string>;
+  private mode: Mode = 'alone';
+  /** 0 every model, 1 one model, 2 one part, 3 one question. */
+  private depth = 0;
+  /** The selected row on each list level: a model, a part, a question. */
+  private at = [0, 0, 0];
+  constructor(root: string) { this.root = root; }
+
+  render(inner: number): { lines: string[]; hits: Hit[] } {
+    const page = new Page(inner), here = this.here();
+    if (!here) {
+      this.depth = 0;
+      page.card('Interview');
+      page.prose('No interviews yet. Ask every model the same 20 questions, alone and with its harness:', faint);
+      page.line(muted('  npm run interview -- --models ID,ID'));
+      page.line(muted('  npm run interview -- --mode harness --models ID,ID'));
+    } else {
+      // A part this mode never asked has no question to stand on, so the view climbs back to the model.
+      if (this.depth > 1 && !here.probe) this.depth = 1;
+      if (this.depth === 0) this.models(page, here);
+      else if (this.depth === 1) this.model(page, here);
+      else if (this.depth === 2) this.part(page, here);
+      else this.question(page, here, here.probe!);
+    }
+    return { lines: page.lines, hits: page.hits };
+  }
+  key(data: string): boolean {
+    const here = this.here();
+    if (!here) return false;
+    if (data === 't') { this.mode = this.mode === 'alone' ? 'tools' : 'alone'; return true; }
+    if (data === 'h' || matchesKey(data, 'backspace')) return this.back();
+    if (data === 'l' || matchesKey(data, 'enter')) { this.open(); return true; }
+    const step = matchesKey(data, 'up') || data === 'k' ? -1 : matchesKey(data, 'down') || data === 'j' ? 1 : 0;
+    // A question is a page, not a list: up and down are left to scroll it.
+    if (!step || this.depth === 3) return false;
+    const n = [here.rows.length, PARTS.length, here.probes.length][this.depth]!;
+    this.at[this.depth] = Math.max(0, Math.min(n - 1, this.at[this.depth]! + step));
+    return true;
+  }
+  /** Below the top level, where esc goes back instead of quitting. */
+  get nested(): boolean { return this.depth > 0; }
+  back(): boolean {
+    if (!this.depth) return false;
+    this.depth--;
+    return true;
+  }
+  hints(): string {
+    if (!this.rows().length) return '';
+    return [['↑↓ model', '↑↓ part', '↑↓ question', '↑↓ scroll'][this.depth], this.depth < 3 && '⏎ open', 't alone · with tools', this.depth > 0 && 'h back']
+      .filter(Boolean).join('   ');
+  }
+
+  /** Reads interviews/ again only when something in it changed, so a finished interview shows up as it lands. */
+  private rows(): InterviewRow[] {
+    const dir = join(this.root, 'interviews');
+    const stamp = existsSync(dir) ? readdirSync(dir).map(id => {
+      const file = join(dir, id, 'interview.json');
+      return existsSync(file) ? `${id}:${statSync(file).mtimeMs}` : id;
+    }).join() : '';
+    if (stamp !== this.stamp) { this.stamp = stamp; this.cached = interviewRows(listInterviews(this.root)); }
+    return this.cached;
+  }
+  /** The bank's public prompts, read once: a result keeps the answer, not what was asked. */
+  private prompt(id: string): string | undefined {
+    if (!this.prompts) {
+      const file = join(this.root, BANK);
+      const probes = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { probes?: Probe[] }).probes ?? [] : [];
+      this.prompts = new Map(probes.map(p => [p.id, p.prompt]));
+    }
+    return this.prompts.get(id);
+  }
+  private here(): Here | undefined {
+    const rows = this.rows();
+    if (!rows.length) return undefined;
+    const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
+    this.at[0] = clamp(this.at[0]!, rows.length);
+    const row = rows[this.at[0]]!;
+    // A model with no run in the chosen mode shows the one it has.
+    const m = (this.mode === 'tools' ? row.tools : row.alone) ?? row.alone ?? row.tools!;
+    const mode: Mode = m === row.tools ? 'tools' : 'alone';
+    const part = PARTS[this.at[1]!]!;
+    const probes = m.probes.filter(p => p.part === part);
+    this.at[2] = clamp(this.at[2]!, probes.length);
+    return { rows, row, m, mode, asked: (mode === 'tools' ? row.toolsAt : row.aloneAt)!, part, probes, probe: probes[this.at[2]] };
+  }
+  /** One level down from the selected row. A question has nothing below it, nor does a part with no questions. */
+  private open(): void {
+    const here = this.here();
+    if (!here || this.depth === 3 || (this.depth > 0 && !here.probes.length)) return;
+    this.depth++;
+    if (this.depth < 3) this.at[this.depth] = 0;
+  }
+  private pick(depth: number, i: number): (clicks: number) => void {
+    return clicks => { this.at[depth] = i; if (clicks > 1) this.open(); };
+  }
+
+  private models(page: Page, { rows, row, m, mode }: Here): void {
+    const w = page.width, narrow = w < 60, first = rows[0]!.aloneAt ?? rows[0]!.toolsAt!;
+    page.card('Interview', `${new Set(first.models.flatMap(x => x.probes.map(p => p.probe))).size} questions · judge ${plain(first.judge)}`);
+    // Narrow screens keep every figure and give up the bar and the gaps in the profile.
+    const name = narrow ? w - 23 : Math.max(12, Math.min(40, w - 46, Math.max(...rows.map(r => width_(r.label))) + 2));
+    const room = w - name - 35, barWidth = narrow || room < 6 ? 0 : Math.min(20, room), bars = barWidth ? barWidth + 1 : 0;
+    page.line(muted(narrow ? `${' '.repeat(name + 8)} alone  tools` : `  ${' '.repeat(name)}${'profile'.padEnd(12)}${'alone'.padEnd(bars + 10)}with tools`));
+    rows.forEach((r, i) => {
+      const a = r.alone?.overall, t = r.tools?.overall;
+      const alone = a === undefined ? faint(`${' '.repeat(bars)}  ·    `) : `${barWidth ? `${bar(a, barWidth)} ` : ''}${bold(score(a))} ${faint(half(r.alone!).padEnd(3))}`;
+      const tools = t === undefined ? faint('  ·') : `${bold(score(t))} ${delta(r.alone, r.tools)}`;
+      const shown = (this.mode === 'tools' ? r.tools : r.alone) ?? r.alone ?? r.tools!;
+      const shape = narrow ? `${profile(shown, '')} ` : `${profile(shown)}   `;
+      page.row(`${padTo(clip(r.label, name - 1), name)}${shape}${alone}${narrow ? ' ' : '   '}${tools}`, i === this.at[0], this.pick(0, i));
+    });
+    page.line();
+    page.prose(`profile: ${PARTS.join(' · ')}`, faint);
+    page.prose('± is the spread over which questions were asked: gaps inside it are ties', faint);
+    const judges = new Set(rows.flatMap(r => [r.aloneAt?.judge, r.toolsAt?.judge]).filter(Boolean));
+    if (judges.size > 1) page.prose(`Judges differ between rows (${plain([...judges].join(', '))}): compare with care.`, amber);
+
+    page.card(row.label, MODE[mode]);
+    for (const p of PARTS) page.line(partLine(m, p, Math.min(24, w - 18)));
+    page.line();
+    const { missed } = reasons(m), heaviest = missed.slice(0, 3);
+    if (missed.length) page.misses('Did not think of', `${missed.length} missed, heaviest first`, heaviest, nameColumn(heaviest, w));
+    else page.line(green('Thought of every checklist need.'));
+  }
+
+  private model(page: Page, { row, m, mode }: Here): void {
+    const w = page.width;
+    page.card(crumbs(['Interview', row.label], w - 4));
+    // The switch is a line of its own because a card's top border cannot take a click.
+    let x = 0, line = '';
+    for (const k of ['alone', 'tools'] as Mode[]) {
+      const r = k === 'alone' ? row.alone : row.tools, text = ` ${MODE[k]} ${r?.overall === undefined ? 'not run' : `${Math.round(r.overall * 100)} ${half(r)}`} `;
+      const segment = k === mode ? pill(text) : faint(text);
+      if (line) { line += faint('│'); x += 1; }
+      if (r) page.hits.push({ line: page.lines.length, x0: x, x1: x + width_(segment), act: () => { this.mode = k; } });
+      line += segment; x += width_(segment);
+    }
+    line += `  ${delta(row.alone, row.tools)}`;
+    const cost = faint(`${Math.max(1, Math.round(m.ms / 60000))} min · ${Math.round(m.tokens / 1000)}k tokens`);
+    if (width_(line) + 3 + width_(cost) <= w) page.line(`${line}   ${cost}`);
+    else { page.line(line); page.line(cost); }
+    page.line();
+    const barWidth = w < 60 ? 0 : Math.min(30, w - 40);
+    PARTS.forEach((p, i) => {
+      const n = new Set(m.probes.filter(x => x.part === p).map(x => x.probe)).size;
+      page.row(`${partLine(m, p, barWidth)}  ${faint(`${n} question${n === 1 ? '' : 's'}`)}`, i === this.at[1], this.pick(1, i));
+    });
+    page.line();
+    const { missed, bad, pages } = reasons(m);
+    const shown = { missed: missed.slice(0, 5), bad: bad.slice(0, 3), pages: pages.slice(0, 3) };
+    const nameWidth = nameColumn([...shown.missed, ...shown.bad, ...shown.pages], w);
+    if (missed.length) page.misses('Did not think of', `${missed.length} missed, heaviest first`, shown.missed, nameWidth);
+    else page.line(green('Thought of every checklist need.'));
+    if (bad.length) { page.line(); page.misses('Bad calls', String(bad.length), shown.bad, nameWidth, rose); }
+    if (pages.length) { page.line(); page.misses('Page checks failed', String(pages.length), shown.pages, nameWidth); }
+  }
+
+  private part(page: Page, { rows, row, m, mode, part, probes }: Here): void {
+    const w = page.width;
+    page.card(crumbs(['Interview', row.label, part], w - 5 - MODE[mode].length), MODE[mode]);
+    const name = Math.min(24, Math.floor(w / 2), Math.max(...probes.map(p => questionName(p).length)) + 2), barWidth = w < 60 ? 0 : 10;
+    probes.forEach((p, i) => {
+      const f = p.findings ?? [], merits = f.filter(x => x.kind === 'merit'), met = merits.filter(x => x.value).length;
+      const bad = f.filter(x => x.kind === 'defect' && x.value).length, checks = f.filter(x => x.kind === 'check');
+      const figure = p.score === undefined ? `${' '.repeat(barWidth ? barWidth + 1 : 0)}${faint('  ·')}` : `${barWidth ? `${bar(p.score, barWidth)} ` : ''}${ink(p.score)(score(p.score))}`;
+      let text = `${padTo(clip(questionName(p), name - 1), name)}${figure}`;
+      if (!f.length) text += `   ${faint(UNSCORED[p.status])}`;
+      // Whole facts or none: a narrow row drops its last ones rather than cutting a count in half.
+      else for (const fact of [
+        `${green('✓')} ${met}  ${muted('✗')} ${merits.length - met}`,
+        ...(bad ? [rose(`${bad} bad call${bad === 1 ? '' : 's'}`)] : []),
+        ...(checks.length ? [`${faint('page')} ${checks.map(c => (c.value ? green('✓') : rose('✗'))).join('')}`] : []),
+      ]) if (width_(text) + 5 + width_(fact) < w) text += `   ${fact}`;
+      page.row(text, i === this.at[2], this.pick(2, i));
+    });
+    if (part === 'priorities' && m.pairs.length) {
+      page.line();
+      page.flow(muted('plans moved the right way:'), m.pairs.map(x => `${probeName(x.pair)} ${x.score === undefined ? faint('not judged') : ink(x.score)(String(Math.round(x.score * 100)))}`));
+    }
+    page.line();
+    page.flow(faint(`all models on ${part}:`), across(rows, mode, row, x => x.parts[part]));
+  }
+
+  private question(page: Page, { rows, row, mode, asked, part }: Here, p: ProbeResult): void {
+    const w = page.width, f = p.findings ?? [];
+    page.card(crumbs(['Interview', row.label, part, questionName(p)], w - 5 - MODE[mode].length), MODE[mode]);
+    page.line(muted('Asked'));
+    page.prose(plain(this.prompt(p.probe) ?? 'This question is no longer in the question bank.'), faint, 2);
+    page.line();
+    const total = p.score === undefined ? '' : ink(p.score)(String(Math.round(p.score * 100)));
+    page.line(`${muted('Checklist')}${total ? `${' '.repeat(Math.max(1, w - 9 - width_(total)))}${total}` : ''}`);
+    if (!f.length) page.line(`  ${faint(`${UNSCORED[p.status]}${p.error ? `: ${plain(p.error)}` : ''}`)}`);
+    const item = (glyph: string, x: Finding, text: string, note = '') => page.line(`  ${glyph} ${faint(String(x.weight))} ${text}${note ? `  ${faint(note)}` : ''}`);
+    // A heavy miss is what costs a part most, so it alone is drawn in rose.
+    for (const x of f.filter(x => x.kind === 'merit')) item(x.value ? green('✓') : (x.weight >= 3 ? rose : muted)('✗'), x, need(x.ask ?? x.id), x.value ? quote(x.evidence) : '');
+    for (const x of f.filter(x => x.kind === 'defect' && x.value)) item(rose('✗'), x, `${rose('bad call:')} ${need(x.ask ?? x.id)}`, quote(x.evidence));
+    const checks = f.filter(x => x.kind === 'check');
+    if (checks.length) {
+      page.line();
+      page.line(muted('Page checks'));
+      for (const x of checks) item(x.value ? green('✓') : rose('✗'), x, need(x.ask ?? x.id), x.value ? '' : plain(x.evidence));
+    }
+    page.line();
+    page.line(muted('Answer'));
+    // A build is judged as a page, so its code is named as a file rather than printed.
+    const html = p.part === 'craft' ? p.html ?? extractHtml(p.answer) : undefined;
+    const said = terminalText(html ? p.answer.replace(/```html[^\n]*\n[\s\S]*?```/gi, '').replace(html, '') : p.answer).replace(/\n{3,}/g, '\n\n').trim();
+    // Answers are markdown; a terminal shows emphasis as bold and needs no heading marks.
+    const shown = said.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, (_, t: string) => bold(t));
+    if (html) page.line(`  ${faint(`index.html, ${html.trimEnd().split('\n').length} lines`)}`);
+    const text = shown ? wrapTextWithAnsi(shown, Math.max(1, Math.min(w, MAX_TEXT) - 2)) : [];
+    if (!text.length && !html) page.line(`  ${faint('No answer.')}`);
+    for (const l of text.slice(0, ANSWER_LINES)) page.line(`  ${l}`);
+    if (text.length > ANSWER_LINES) page.line(`  ${faint(`… the rest is in interviews/${plain(asked.id)}/interview.json`)}`);
+    page.line();
+    page.flow(faint('all models on this question:'), across(rows, mode, row, x => mean(x.probes.filter(y => y.probe === p.probe && y.score !== undefined).map(y => y.score!))));
+  }
+}
