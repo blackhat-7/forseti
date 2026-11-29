@@ -873,7 +873,7 @@ export class Dashboard implements Component, Focusable {
       row();
       for (const [keys, what] of [
         ['tab · ←→ · 1–7', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
-        ['⏎ · l', 'interview: open the selected row; on a question, the whole answer'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['t', 'interview: the model alone / with tools'],
+        ['⏎ · l', 'interview: open the selected row; on a question, the whole answer'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['[ ]', 'interview: the same page for the previous / next model'], ['t', 'interview: the model alone / with tools'],
         ['click', 'select a row; a double click opens it, as ⏎ does'],
         ['a', 'add model or test'], ['d', 'remove, with confirmation'], ['u', 'restore last removed test'],
         ['r', 'review preflight'], ['− +', 'tries per test, or reviewer rounds on Settings'], ['l', 'tools / prompt lane'],

@@ -126,7 +126,7 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.match(page, /\u0000card\u0000Claude opus\u0000alone\nforesight +70/, 'the selected model previewed in a second card');
   assert.match(page, /Thought of what others missed  ·  1\n +backup cleanup +Always keep the newest backups whatever their age\n\nMissed what others thought of  ·  1 of its 2 misses\n +club quiz night +Include a full rehearsal with real phones$/,
     'the preview sets the model against the others');
-  assert.equal(ui.hints(), '↑↓/jk model   ⏎/l open   t alone · with tools');
+  assert.equal(ui.hints(), '↑↓/jk model   ⏎/l open   t with tools');
 
   assert(ui.key('j'));
   assert.match(view(), /▌ Flash/);
@@ -140,7 +140,7 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.doesNotMatch(page, /Log what it deleted/, 'a need every model missed is not listed');
   assert.match(page, /Bad calls .*\n +backup cleanup +Delete by age alone/);
   assert.match(page, /Page checks failed .*\n +tally +Reacts to a tap/);
-  assert.equal(ui.hints(), '↑↓/jk part   ⏎/l open   t alone · with tools   h/⌫ back');
+  assert.equal(ui.hints(), '↑↓/jk part   ⏎/l open   [ ] model   t with tools   h/⌫ back');
 
   assert(ui.key('\r'));
   page = view();
@@ -153,15 +153,16 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   page = view();
   assert.match(page, /\u0000card\u0000Interview › Flash › foresight › backup cleanup\u0000alone/);
   assert.match(page, /Asked\n +The backup drive keeps filling up/);
-  assert.match(page, /Checklist +50\n +✗ 3 Always keep the newest backups whatever their age\n +✗ 1 Log what it deleted\n +✓ 2 Show what would be deleted first\n +“list what would go”\n +✗ 3 bad call: Delete by age alone, even when new backups have been failing\n +“delete anything older than 30 days”\n/,
-    'each quote sits whole under its need');
-  assert.match(page, /all models on this question: Claude opus 50 · Flash 50\n\nAnswer\n/, 'how the others did comes before the answer');
+  assert.match(page, /Checklist +opus Flash\n +3 Always keep the newest backups whatever their age +✓ +✗ *\n +1 Log what it deleted +✗ +✗ *\n +2 Show what would be deleted first +✓ +✓ *\n +“list what would go”\n +3 bad call: Delete by age alone, even when new backups have been failing +✗ +✗ *\n +“delete anything older than 30 days”\n +score +50 +50 *\n/,
+    'a column per model and every score at the foot; this model\'s quotes sit whole under its needs');
+  assert.doesNotMatch(page, /all models on this question/, 'the grid already shows every model');
+  assert.match(view(40), /Checklist +Flash\n[^]*all models on this question:\s+Claude opus 50 · Flash 50\n/, 'a narrow screen keeps one column and lists every score');
   assert.match(page, /Answer\n +Step 1\.\n(?: +Step \d\.\n){7} +⏎ read all 20 lines$/, 'a long answer shows its first lines and how to read the rest');
-  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l whole answer   t alone · with tools   h/⌫ back');
+  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l unfold   [ ] model   t with tools   h/⌫ back');
   assert(!ui.key('\x1b[A') && !ui.key('j'), 'up and down are left to scroll the page');
   assert(ui.key('\r'), 'enter shows the whole answer');
   assert.match(view(), /Answer\n +Step 1\.\n(?: +Step \d+\.\n){18} +Step 20\.$/, 'the whole answer, with nothing pointing elsewhere');
-  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l fold answer   t alone · with tools   h/⌫ back');
+  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l fold   [ ] model   t with tools   h/⌫ back');
   assert(ui.key('l'));
   assert.match(view(), /⏎ read all 20 lines$/, 'l folds it again');
   assert(ui.key('\r'));
@@ -203,6 +204,24 @@ test('t swaps alone for with tools at every level without moving', () => {
   assert.match(view(), /\u0000card\u0000Claude opus\u0000alone/, 'a model with no run with tools shows the one it has');
 });
 
+test('[ and ] show the same page for another model, round the list; a click on a name in the grid does too', () => {
+  const { ui, view, press } = board([ALONE, TOOLS]);
+  press('j', '\r', '\r', '\r');
+  assert.match(view(), /Interview › Flash › foresight › backup cleanup\u0000/);
+  assert(ui.key(']'));
+  let page = view();
+  assert.match(page, /Interview › Claude opus › foresight › backup cleanup\u0000/, 'the same question, the next model round the list');
+  assert.match(page, /“keep the last 7”/, 'with its own quotes');
+  assert(ui.key('['));
+  assert.match(view(), /Interview › Flash › foresight › backup cleanup\u0000/);
+  const { lines, hits } = ui.render(92), at = lines.findIndex(l => l.includes('Checklist'));
+  hits.find(h => h.line === at && stripVTControlCharacters(lines[at]!).slice(h.x0, h.x1).includes('opus'))!.act(1);
+  assert.match(view(), /Interview › Claude opus › foresight › backup cleanup\u0000/, 'a click on a column name');
+  press('h', 'h');
+  assert(ui.key(']'));
+  assert.match(view(), /\u0000card\u0000Interview › Flash\u0000/, 'on the model screen too');
+});
+
 test('a click selects a row, a double click opens it, and the switch takes a click', () => {
   const { ui, view, press } = board([ALONE, TOOLS]);
   const target = (needle: string) => {
@@ -237,7 +256,7 @@ test('a part with no questions does not open; priorities shows how its pairs mov
   assert.match(view(), /▌ tally .* 80 +✓ 0  ✗ 0 +page ✗/);
   press('\r');
   const page = view();
-  assert.match(page, /Page checks\n +✗ 3 Reacts to a tap\n +no change after tap/);
+  assert.match(page, /Page checks\n +3 Reacts to a tap +✗ +✗ *\n +no change after tap/);
   assert.match(page, /Answer\n +index\.html, 3 lines\n +Here it is\.\n *\n +I checked the buttons\./);
   assert.doesNotMatch(page, /<div>/);
 });
@@ -249,7 +268,7 @@ test('a question that was never scored says why instead of showing a checklist',
   press('\r', '\r');
   assert.match(view(), /▌ backup cleanup +· +not scored: the judge failed/);
   press('\r');
-  assert.match(view(), /Checklist\n +not scored: the judge failed: Judge returned no JSON object\n/);
+  assert.match(view(), /Checklist +opus\n +not scored: the judge failed: Judge returned no JSON object\n/);
 });
 
 test('an answer reads as the markdown it is: headings and emphasis without their marks, dotted bullets that wrap under their text', () => {

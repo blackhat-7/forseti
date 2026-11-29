@@ -129,6 +129,9 @@ const clip = (s: string, width: number) => truncateToWidth(s, width, '…').repl
 const questionName = (p: ProbeResult) => `${probeName(p.probe)}${p.sample ? ` #${p.sample + 1}` : ''}`;
 const quote = (evidence: string) => (evidence ? `“${plain(evidence)}”` : '');
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
+/** A model's name cut to a grid column: "Claude sonnet" is sonnet, "Swift 1.5 Flash-Next" is Swift. */
+const short = (label: string) => clip(label.replace(/^Claude\s+/i, '').split(/[\s(·]/)[0] || label, 8);
+type Column = { r: InterviewRow; q: ProbeResult };
 /** The question column of a list of needs: as wide as its longest name, within a third of the screen. */
 const nameColumn = (xs: Item[], width: number) => Math.min(22, Math.floor(width / 3), Math.max(8, ...xs.map(x => probeName(x.probe).length)) + 2);
 /** A part as name, score and bar: the preview's lines and the model's rows. */
@@ -257,6 +260,7 @@ export class InterviewBoard {
     if (data === 't') { this.mode = this.mode === 'alone' ? 'tools' : 'alone'; return true; }
     if (data === 'h' || matchesKey(data, 'backspace')) return this.back();
     if (data === 'l' || matchesKey(data, 'enter')) { this.open(); return true; }
+    if (data === '[' || data === ']') { this.another(here, data === ']' ? 1 : -1); return true; }
     const step = matchesKey(data, 'up') || data === 'k' ? -1 : matchesKey(data, 'down') || data === 'j' ? 1 : 0;
     // A question is a page, not a list: up and down are left to scroll it.
     if (!step || this.depth === 3) return false;
@@ -276,9 +280,10 @@ export class InterviewBoard {
   }
   hints(): string {
     if (!this.rows().length) return '';
-    const open = this.depth < 3 ? '⏎/l open' : this.long && `⏎/l ${this.whole ? 'fold' : 'whole'} answer`;
-    return [['↑↓/jk model', '↑↓/jk part', '↑↓/jk question', '↑↓/jk scroll'][this.depth], open, 't alone · with tools', this.depth > 0 && 'h/⌫ back']
-      .filter(Boolean).join('   ');
+    // Each hint names what the key does next, so the footer fits 80 columns at every level.
+    const open = this.depth < 3 ? '⏎/l open' : this.long && `⏎/l ${this.whole ? 'fold' : 'unfold'}`;
+    return [['↑↓/jk model', '↑↓/jk part', '↑↓/jk question', '↑↓/jk scroll'][this.depth], open, this.depth > 0 && '[ ] model',
+      `t ${this.mode === 'alone' ? 'with tools' : 'alone'}`, this.depth > 0 && 'h/⌫ back'].filter(Boolean).join('   ');
   }
 
   /** Reads interviews/ again only when something in it changed, so a finished interview shows up as it lands. */
@@ -328,6 +333,21 @@ export class InterviewBoard {
     let md = this.answers.get(text);
     if (!md) this.answers.set(text, (md = new Markdown(text, 0, 0, ANSWER_THEME)));
     return md.render(width).map(l => l.trimEnd());
+  }
+  /** The same page for model `i`: the same part, and the same question if it was asked it in this mode. */
+  private showModel(here: Here, i: number): boolean {
+    const r = here.rows[i]!, m = here.mode === 'tools' ? r.tools : r.alone;
+    const at = m ? m.probes.filter(x => x.part === here.part).findIndex(x => x.probe === here.probe?.probe && x.sample === here.probe?.sample) : -1;
+    if (!m || (this.depth === 3 && at < 0)) return false;
+    this.at[0] = i;
+    this.mode = here.mode;
+    if (at >= 0) this.at[2] = at;
+    return true;
+  }
+  /** The next or previous model that can show this page, round the list. */
+  private another(here: Here, step: number): void {
+    const n = here.rows.length;
+    for (let k = 1; k < n; k++) if (this.showModel(here, (((this.at[0]! + step * k) % n) + n) % n)) return;
   }
   private pick(depth: number, i: number): (clicks: number) => void {
     return clicks => { this.at[depth] = i; if (clicks > 1) this.open(); };
@@ -417,32 +437,24 @@ export class InterviewBoard {
     page.flow(faint(`all models on ${part}:`), across(rows, mode, row, x => x.parts[part]));
   }
 
-  private question(page: Page, { rows, row, mode, part }: Here, p: ProbeResult): void {
-    const w = page.width, f = p.findings ?? [];
+  private question(page: Page, here: Here, p: ProbeResult): void {
+    const { rows, row, mode, part } = here, w = page.width;
     page.card(crumbs(['Interview', row.label, part, questionName(p)], w - 5 - MODE[mode].length), MODE[mode]);
     page.line(muted('Asked'));
     page.prose(plain(this.prompt(p.probe) ?? 'This question is no longer in the question bank.'), muted, 2);
     page.line();
-    const total = p.score === undefined ? '' : ink(p.score)(String(Math.round(p.score * 100)));
-    page.line(`${muted('Checklist')}${total ? `${' '.repeat(Math.max(1, w - 9 - width_(total)))}${total}` : ''}`);
-    if (!f.length) page.line(`  ${faint(`${UNSCORED[p.status]}${p.error ? `: ${plain(p.error)}` : ''}`)}`);
-    // The judge's quote goes under its need, whole, so the evidence reads as a sentence, not a stub.
-    const item = (glyph: string, x: Finding, text: string, note = '') => {
-      const lead = `  ${glyph} ${faint(String(x.weight))} `;
-      page.hang(lead, text);
-      if (note) page.hang(' '.repeat(width_(lead)), note, faint);
-    };
-    // A heavy miss is what costs a part most, so it alone is drawn in rose.
-    for (const x of f.filter(x => x.kind === 'merit')) item(x.value ? green('✓') : (x.weight >= 3 ? rose : muted)('✗'), x, need(x.ask ?? x.id), x.value ? quote(x.evidence) : '');
-    for (const x of f.filter(x => x.kind === 'defect' && x.value)) item(rose('✗'), x, `${rose('bad call:')} ${need(x.ask ?? x.id)}`, quote(x.evidence));
-    const checks = f.filter(x => x.kind === 'check');
-    if (checks.length) {
+    // Every model that answered this question in this mode gets a column; a narrow screen keeps only this one.
+    const answered = rows.flatMap(r => {
+      const q = (mode === 'tools' ? r.tools : r.alone)?.probes.find(y => y.probe === p.probe && y.sample === p.sample);
+      return q ? [{ r, q }] : [];
+    });
+    const room = (cs: Column[]) => w - 6 - cs.reduce((n, c) => n + 1 + Math.max(3, width_(short(c.r.label))), 0);
+    const cols = room(answered) >= 30 ? answered : answered.filter(c => c.r === row);
+    this.checklist(page, cols, row, p, here);
+    if (cols.length < answered.length) {
       page.line();
-      page.line(muted('Page checks'));
-      for (const x of checks) item(x.value ? green('✓') : rose('✗'), x, need(x.ask ?? x.id), x.value ? '' : plain(x.evidence));
+      page.flow(faint('all models on this question:'), across(rows, mode, row, x => mean(x.probes.filter(y => y.probe === p.probe && y.score !== undefined).map(y => y.score!))));
     }
-    page.line();
-    page.flow(faint('all models on this question:'), across(rows, mode, row, x => mean(x.probes.filter(y => y.probe === p.probe && y.score !== undefined).map(y => y.score!))));
     page.line();
     page.line(muted('Answer'));
     // A build is judged as a page, so its code is named as a file rather than printed.
@@ -455,5 +467,50 @@ export class InterviewBoard {
     this.long = text.length > ANSWER_PREVIEW + 4;
     for (const l of this.long && !this.whole ? text.slice(0, ANSWER_PREVIEW) : text) page.line(`  ${l}`);
     if (this.long && !this.whole) page.line(`  ${accent('⏎')} ${faint(`read all ${text.length} lines`)}`);
+  }
+
+  /**
+   * The checklist as a grid: a row per need, a column per model, and each model's score at the foot.
+   * This model's column is lit and its quotes sit under its needs; a click on a name shows that model.
+   */
+  private checklist(page: Page, cols: Column[], row: InterviewRow, p: ProbeResult, here: Here): void {
+    const w = page.width, names = cols.map(c => short(c.r.label)), widths = names.map(n => Math.max(3, width_(n)));
+    const strip = (cells: string[]) => cells.map((cell, i) => {
+      const left = Math.floor((widths[i]! - width_(cell)) / 2);
+      return `${' '.repeat(left)}${cell}${' '.repeat(widths[i]! - width_(cell) - left)}`;
+    }).join(' ');
+    const head = strip(names.map((n, i) => (cols[i]!.r === row ? bold(accent(n)) : faint(n)))), x0 = w - width_(head);
+    let x = x0;
+    for (const [i, c] of cols.entries()) {
+      page.hits.push({ line: page.lines.length, x0: x, x1: x + widths[i]!, act: () => { this.showModel(here, here.rows.indexOf(c.r)); } });
+      x += widths[i]! + 1;
+    }
+    page.line(`${muted('Checklist')}${' '.repeat(Math.max(1, x0 - 9))}${head}`);
+    if (!p.findings?.length) page.line(`  ${faint(`${UNSCORED[p.status]}${p.error ? `: ${plain(p.error)}` : ''}`)}`);
+    const found = (c: Column, x: Finding) => c.q.findings?.find(y => y.kind === x.kind && y.id === x.id);
+    // The judge's quote goes under its need, whole, so the evidence reads as a sentence, not a stub.
+    const item = (x: Finding, text: string, glyph: (y?: Finding) => string, note: string) => {
+      const lead = `  ${faint(String(x.weight))} `, marks = strip(cols.map(c => glyph(found(c, x))));
+      wrapTextWithAnsi(text, Math.max(10, x0 - width_(lead) - 1)).forEach((l, i) =>
+        page.line(i ? `${' '.repeat(width_(lead))}${l}` : `${lead}${l}${' '.repeat(Math.max(1, x0 - width_(lead) - width_(l)))}${marks}`));
+      if (note) page.hang(' '.repeat(width_(lead)), note, faint);
+    };
+    // Every model's checklist has the same items; the first one judged gives their order.
+    const items = (p.findings?.length ? p : cols.find(c => c.q.findings?.length)?.q)?.findings ?? [];
+    const mine = (x: Finding) => p.findings?.find(y => y.kind === x.kind && y.id === x.id);
+    // A heavy miss is what costs a part most, so it alone is drawn in rose.
+    for (const x of items.filter(y => y.kind === 'merit')) {
+      item(x, need(x.ask ?? x.id), y => (!y ? faint('·') : y.value ? green('✓') : (y.weight >= 3 ? rose : muted)('✗')), mine(x)?.value ? quote(mine(x)!.evidence) : '');
+    }
+    for (const x of items.filter(y => y.kind === 'defect' && cols.some(c => found(c, y)?.value))) {
+      item(x, `${rose('bad call:')} ${need(x.ask ?? x.id)}`, y => (y?.value ? rose('✗') : faint('·')), mine(x)?.value ? quote(mine(x)!.evidence) : '');
+    }
+    const checks = items.filter(y => y.kind === 'check');
+    if (checks.length) {
+      page.line();
+      page.line(muted('Page checks'));
+      for (const x of checks) item(x, need(x.ask ?? x.id), y => (!y ? faint('·') : y.value ? green('✓') : rose('✗')), mine(x) && !mine(x)!.value ? plain(mine(x)!.evidence) : '');
+    }
+    page.line(`  ${muted('score')}${' '.repeat(Math.max(1, x0 - 7))}${strip(cols.map(c => (c.q.score === undefined ? faint('·') : ink(c.q.score)(String(Math.round(c.q.score * 100))))))}`);
   }
 }
