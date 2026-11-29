@@ -153,12 +153,18 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   page = view();
   assert.match(page, /\u0000card\u0000Interview › Flash › foresight › backup cleanup\u0000alone/);
   assert.match(page, /Asked\n +The backup drive keeps filling up/);
-  assert.match(page, /Checklist +50\n +✗ 3 Always keep the newest backups whatever their age\n +✗ 1 Log what it deleted\n +✓ 2 Show what would be deleted first +“list what would go”\n +✗ 3 bad call: Delete by age alone/);
-  assert.match(page, /Answer\n +Step 1\.\n(?: +Step \d+\.\n){13} +… the rest is in interviews\/a\/interview\.json/, 'the answer stops at 14 lines');
-  assert.match(page, /all models on this question: Claude opus 50 · Flash 50/);
-  assert.equal(ui.hints(), '↑↓/jk scroll   t alone · with tools   h/⌫ back');
+  assert.match(page, /Checklist +50\n +✗ 3 Always keep the newest backups whatever their age\n +✗ 1 Log what it deleted\n +✓ 2 Show what would be deleted first\n +“list what would go”\n +✗ 3 bad call: Delete by age alone, even when new backups have been failing\n +“delete anything older than 30 days”\n/,
+    'each quote sits whole under its need');
+  assert.match(page, /all models on this question: Claude opus 50 · Flash 50\n\nAnswer\n/, 'how the others did comes before the answer');
+  assert.match(page, /Answer\n +Step 1\.\n(?: +Step \d\.\n){7} +⏎ read all 20 lines$/, 'a long answer shows its first lines and how to read the rest');
+  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l whole answer   t alone · with tools   h/⌫ back');
   assert(!ui.key('\x1b[A') && !ui.key('j'), 'up and down are left to scroll the page');
-  assert(ui.key('\r'), 'enter is the view\'s even with nothing below');
+  assert(ui.key('\r'), 'enter shows the whole answer');
+  assert.match(view(), /Answer\n +Step 1\.\n(?: +Step \d+\.\n){18} +Step 20\.$/, 'the whole answer, with nothing pointing elsewhere');
+  assert.equal(ui.hints(), '↑↓/jk scroll   ⏎/l fold answer   t alone · with tools   h/⌫ back');
+  assert(ui.key('l'));
+  assert.match(view(), /⏎ read all 20 lines$/, 'l folds it again');
+  assert(ui.key('\r'));
   assert.match(view(), /› backup cleanup\u0000/);
   for (const key of ['\x1b[D', '\x1b[C', 'x']) assert(!ui.key(key), `${JSON.stringify(key)} is left to the screen`);
 
@@ -231,7 +237,7 @@ test('a part with no questions does not open; priorities shows how its pairs mov
   assert.match(view(), /▌ tally .* 80 +✓ 0  ✗ 0 +page ✗/);
   press('\r');
   const page = view();
-  assert.match(page, /Page checks\n +✗ 3 Reacts to a tap +no change after tap/);
+  assert.match(page, /Page checks\n +✗ 3 Reacts to a tap\n +no change after tap/);
   assert.match(page, /Answer\n +index\.html, 3 lines\n +Here it is\.\n *\n +I checked the buttons\./);
   assert.doesNotMatch(page, /<div>/);
 });
@@ -244,6 +250,17 @@ test('a question that was never scored says why instead of showing a checklist',
   assert.match(view(), /▌ backup cleanup +· +not scored: the judge failed/);
   press('\r');
   assert.match(view(), /Checklist\n +not scored: the judge failed: Judge returned no JSON object\n/);
+});
+
+test('an answer reads as the markdown it is: headings and emphasis without their marks, dotted bullets that wrap under their text', () => {
+  const m = result('opus', 'Claude opus', 0.74, parts);
+  m.probes[0]!.answer = '## The plan\n**Keep** the newest seven backups.\n\n- Delete only files that match the backup pattern on the backup drive, never anything else on the machine\n- Log `rm` calls\n\n1. Dry run first';
+  const { view, press } = board([interview('a', '2026-01-01T00:00:00Z', 'bare', [m])]);
+  press('\r', '\r', '\r');
+  const page = view(60);
+  assert.match(page, /Answer\n +The plan\n *\n +Keep the newest seven backups\.\n *\n +• Delete only files that match the backup pattern on the\n {4,}backup drive, never anything else on the machine\n +• Log rm calls\n *\n +1\. Dry run first$/);
+  assert.doesNotMatch(page, /##|\*\*|`/);
+  assert.doesNotMatch(page, /read all/, 'a short answer is shown whole');
 });
 
 test('every line fits 36, 72 and 112 columns at every level, and no click lands on a card heading', () => {

@@ -77,18 +77,20 @@ export class Dashboard implements Component, Focusable {
   /** Supplied by launchTui so panels fill the real window instead of a fixed 12 rows. */
   private rows: () => number;
   private resetScroll: () => void;
+  private scrollBy: (lines: number) => void;
   /** The last drawing, reused by the regions drawn after the header in the same frame. */
   private frame?: { width: number; lines: string[]; footerStart: number };
   /** What a click can reach, found while drawing: `line` is counted within its region, `x` in screen columns. */
   private hits: { region: 'header' | 'body'; line: number; x0: number; x1: number; act: (clicks: number) => void }[] = [];
   /** Body hits while drawing, by the line index they had before cards were framed. */
   private pending: { at: number; x0: number; x1: number; act: (clicks: number) => void }[] = [];
-  constructor(app: UIApp, repaint: () => void = () => {}, exit: () => void = () => {}, rows: () => number = () => 24, resetScroll: () => void = () => {}) {
+  constructor(app: UIApp, repaint: () => void = () => {}, exit: () => void = () => {}, rows: () => number = () => 24, resetScroll: () => void = () => {}, scrollBy: (lines: number) => void = () => {}) {
     this.app = app;
     this.repaint = repaint;
     this.exit = exit;
     this.rows = rows;
     this.resetScroll = resetScroll;
+    this.scrollBy = scrollBy;
     this.watcher = new LiveWatch(app);
     // Read now without repainting: nothing is on screen yet, and the caller's render hook may not exist until this returns.
     this.watcher.poll(true);
@@ -137,11 +139,11 @@ export class Dashboard implements Component, Focusable {
   handleInput(data: string): void {
     this.act(() => this.key(data));
   }
-  /** Runs one user action. A different tab or panel starts at its top; anything else keeps the scroll where the user left it. */
+  /** Runs one user action. A different tab, panel or interview page starts at its top; anything else keeps the scroll where the user left it. */
   private act(action: () => void): void {
-    const view = `${this.tab}:${this.dialog}`;
+    const place = () => `${this.tab}:${this.dialog}:${this.tab === INTERVIEW ? this.interview().place : ''}`, view = place();
     this.attempt(action);
-    if (`${this.tab}:${this.dialog}` !== view) this.resetScroll();
+    if (place() !== view) this.resetScroll();
     this.repaint();
   }
   /**
@@ -184,6 +186,8 @@ export class Dashboard implements Component, Focusable {
     if (this.tab === LIVE && this.liveView.key(data, this.watcher.open)) return;
     if (this.tab === INTERVIEW && this.interview().key(data)) return;
     if (key('down') || data === 'j' || key('up') || data === 'k') {
+      // The interview leaves these keys only on a question, which is a page to read, not a list.
+      if (this.tab === INTERVIEW) { this.scrollBy(key('up') || data === 'k' ? -1 : 1); return; }
       const rows = this.listLength();
       this.selection[this.tab] = Math.max(0, Math.min(rows - 1, this.selection[this.tab]! + (key('up') || data === 'k' ? -1 : 1)));
       return;
@@ -869,7 +873,7 @@ export class Dashboard implements Component, Focusable {
       row();
       for (const [keys, what] of [
         ['tab · ←→ · 1–7', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
-        ['⏎ · l', 'interview: open the selected row'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['t', 'interview: the model alone / with tools'],
+        ['⏎ · l', 'interview: open the selected row; on a question, the whole answer'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['t', 'interview: the model alone / with tools'],
         ['click', 'select a row; a double click opens it, as ⏎ does'],
         ['a', 'add model or test'], ['d', 'remove, with confirmation'], ['u', 'restore last removed test'],
         ['r', 'review preflight'], ['− +', 'tries per test, or reviewer rounds on Settings'], ['l', 'tools / prompt lane'],
@@ -949,7 +953,7 @@ export async function launchTui(app: App): Promise<void> {
   finally { if (writeLog !== undefined) process.env.PI_TUI_WRITE_LOG = writeLog; }
   const tui = new TuiAltScreen(terminal, false, app.root, { copyOnSelect: false });
   await new Promise<void>((resolve, reject) => {
-    const dashboard = new Dashboard(app, () => tui.requestRender(), () => { tui.stop(); resolve(); }, () => terminal.rows, () => body.scrollToStart());
+    const dashboard = new Dashboard(app, () => tui.requestRender(), () => { tui.stop(); resolve(); }, () => terminal.rows, () => body.scrollToStart(), lines => body.scrollBy(lines));
     const pane = (region: 'header' | 'body' | 'footer'): Component => ({
       render: width => dashboard.render(width, region), invalidate: () => dashboard.invalidate(),
       handleMouse: region === 'header' ? event => (event.type === 'click' && dashboard.click('header', event.y, event.x, event.clickCount) ? { handled: true } : undefined) : undefined,

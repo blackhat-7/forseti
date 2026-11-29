@@ -6,9 +6,9 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { matchesKey, truncateToWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { Markdown, matchesKey, truncateToWidth, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
 import { BANK, extractHtml, listInterviews, PARTS, type Finding, type Interview, type ModelResult, type Part, type Probe, type ProbeResult } from '../interview.ts';
-import { accent, amber, BAND, bold, CARD, faint, green, MAX_TEXT, muted, nick, padTo, pill, plain, rose, terminalText, UNBAND, width_ } from './kit.ts';
+import { accent, amber, BAND, bold, CARD, faint, green, italic, MAX_TEXT, muted, nick, padTo, pill, plain, rose, terminalText, UNBAND, width_ } from './kit.ts';
 import type { Hit } from './running.ts';
 
 export type { Hit };
@@ -117,7 +117,13 @@ const peers = (rows: InterviewRow[], row: InterviewRow, mode: Mode) =>
 const MODE: Record<Mode, string> = { alone: 'alone', tools: 'with tools' };
 /** Why a probe has no checklist: it was never judged, or it gave nothing to judge. */
 const UNSCORED: Record<ProbeResult['status'], string> = { scored: '', cut: 'cut at the output limit, scored 0', 'no-answer': 'no answer, scored 0', error: 'not scored: the call failed', 'judge-error': 'not scored: the judge failed' };
-const ANSWER_LINES = 14;
+/** How much of a long answer a question shows until ⏎ unfolds it: enough to see how it starts. */
+const ANSWER_PREVIEW = 8;
+// Answers are markdown: headings and emphasis keep their weight, bullets become dots, code stands out.
+const ANSWER_THEME: MarkdownTheme = {
+  heading: accent, link: accent, linkUrl: faint, code: accent, codeBlock: muted, codeBlockBorder: faint, quote: muted, quoteBorder: faint, hr: faint,
+  listBullet: marker => muted(marker.replace(/^[-+*]/, '•')), bold, italic, strikethrough: s => `\x1b[9m${s}\x1b[29m`, underline: s => `\x1b[4m${s}\x1b[24m`,
+};
 /** Plain text cut to a width with a one-column ellipsis, so it still pads and paints as plain text. */
 const clip = (s: string, width: number) => truncateToWidth(s, width, '…').replaceAll('\x1b[0m', '');
 const questionName = (p: ProbeResult) => `${probeName(p.probe)}${p.sample ? ` #${p.sample + 1}` : ''}`;
@@ -179,6 +185,11 @@ class Page {
     const cut = truncateToWidth(`${accent('▌')} ${text}`, this.width, '…').replaceAll('\x1b[0m', `\x1b[0m${BAND}`);
     this.lines.push(`${BAND}${cut}${' '.repeat(Math.max(0, this.width - width_(cut)))}${UNBAND}`);
   }
+  /** Text after a lead, wrapped so its later lines start under the text, not under the lead. */
+  hang(lead: string, text: string, paint: (s: string) => string = s => s): void {
+    const indent = width_(lead);
+    wrapTextWithAnsi(text, Math.max(1, Math.min(this.width, MAX_TEXT) - indent)).forEach((l, i) => this.line(`${i ? ' '.repeat(indent) : lead}${paint(l)}`));
+  }
   /** A heading with a faint note, then each item: the question it came from, faint, and the need. */
   items(title: string, note: string, xs: Item[], nameWidth: number, paint: (s: string) => string = s => s): void {
     this.line(`${muted(title)}${faint(`  ·  ${note}`)}`);
@@ -197,7 +208,7 @@ class Page {
 }
 
 /** What the selection points at, clamped to what exists now. */
-type Here = { rows: InterviewRow[]; row: InterviewRow; m: ModelResult; mode: Mode; asked: Interview; part: Part; probes: ProbeResult[]; probe?: ProbeResult };
+type Here = { rows: InterviewRow[]; row: InterviewRow; m: ModelResult; mode: Mode; part: Part; probes: ProbeResult[]; probe?: ProbeResult };
 
 /**
  * Every model, then one model, one part, one question. Selections are kept per level, so going back
@@ -215,6 +226,11 @@ export class InterviewBoard {
   private depth = 0;
   /** The selected row on each list level: a model, a part, a question. */
   private at = [0, 0, 0];
+  /** Whether the open question shows its whole answer, and whether its answer is long enough to fold. */
+  private whole = false;
+  private long = false;
+  /** One renderer per answer, so a repaint reuses the layout it made for that width. */
+  private answers = new Map<string, Markdown>();
   constructor(root: string) { this.root = root; }
 
   render(inner: number): { lines: string[]; hits: Hit[] } {
@@ -250,14 +266,18 @@ export class InterviewBoard {
   }
   /** Below the top level, where esc goes back instead of quitting. */
   get nested(): boolean { return this.depth > 0; }
+  /** Which page is on screen: a new one starts at its top, while unfolding an answer keeps the place. */
+  get place(): string { return `${this.depth}:${this.mode}`; }
   back(): boolean {
     if (!this.depth) return false;
     this.depth--;
+    this.whole = false;
     return true;
   }
   hints(): string {
     if (!this.rows().length) return '';
-    return [['↑↓/jk model', '↑↓/jk part', '↑↓/jk question', '↑↓/jk scroll'][this.depth], this.depth < 3 && '⏎/l open', 't alone · with tools', this.depth > 0 && 'h/⌫ back']
+    const open = this.depth < 3 ? '⏎/l open' : this.long && `⏎/l ${this.whole ? 'fold' : 'whole'} answer`;
+    return [['↑↓/jk model', '↑↓/jk part', '↑↓/jk question', '↑↓/jk scroll'][this.depth], open, 't alone · with tools', this.depth > 0 && 'h/⌫ back']
       .filter(Boolean).join('   ');
   }
 
@@ -292,14 +312,22 @@ export class InterviewBoard {
     const part = PARTS[this.at[1]!]!;
     const probes = m.probes.filter(p => p.part === part);
     this.at[2] = clamp(this.at[2]!, probes.length);
-    return { rows, row, m, mode, asked: (mode === 'tools' ? row.toolsAt : row.aloneAt)!, part, probes, probe: probes[this.at[2]] };
+    return { rows, row, m, mode, part, probes, probe: probes[this.at[2]] };
   }
-  /** One level down from the selected row. A question has nothing below it, nor does a part with no questions. */
+  /** One level down from the selected row; on a question, its whole answer or the first lines again. A part with no questions has nothing below it. */
   private open(): void {
     const here = this.here();
-    if (!here || this.depth === 3 || (this.depth > 0 && !here.probes.length)) return;
+    if (!here || (this.depth > 0 && !here.probes.length)) return;
+    if (this.depth === 3) { this.whole = !this.whole; return; }
     this.depth++;
+    this.whole = false;
     if (this.depth < 3) this.at[this.depth] = 0;
+  }
+  /** An answer as the markdown it is, laid out for a width. */
+  private markdown(text: string, width: number): string[] {
+    let md = this.answers.get(text);
+    if (!md) this.answers.set(text, (md = new Markdown(text, 0, 0, ANSWER_THEME)));
+    return md.render(width).map(l => l.trimEnd());
   }
   private pick(depth: number, i: number): (clicks: number) => void {
     return clicks => { this.at[depth] = i; if (clicks > 1) this.open(); };
@@ -389,16 +417,21 @@ export class InterviewBoard {
     page.flow(faint(`all models on ${part}:`), across(rows, mode, row, x => x.parts[part]));
   }
 
-  private question(page: Page, { rows, row, mode, asked, part }: Here, p: ProbeResult): void {
+  private question(page: Page, { rows, row, mode, part }: Here, p: ProbeResult): void {
     const w = page.width, f = p.findings ?? [];
     page.card(crumbs(['Interview', row.label, part, questionName(p)], w - 5 - MODE[mode].length), MODE[mode]);
     page.line(muted('Asked'));
-    page.prose(plain(this.prompt(p.probe) ?? 'This question is no longer in the question bank.'), faint, 2);
+    page.prose(plain(this.prompt(p.probe) ?? 'This question is no longer in the question bank.'), muted, 2);
     page.line();
     const total = p.score === undefined ? '' : ink(p.score)(String(Math.round(p.score * 100)));
     page.line(`${muted('Checklist')}${total ? `${' '.repeat(Math.max(1, w - 9 - width_(total)))}${total}` : ''}`);
     if (!f.length) page.line(`  ${faint(`${UNSCORED[p.status]}${p.error ? `: ${plain(p.error)}` : ''}`)}`);
-    const item = (glyph: string, x: Finding, text: string, note = '') => page.line(`  ${glyph} ${faint(String(x.weight))} ${text}${note ? `  ${faint(note)}` : ''}`);
+    // The judge's quote goes under its need, whole, so the evidence reads as a sentence, not a stub.
+    const item = (glyph: string, x: Finding, text: string, note = '') => {
+      const lead = `  ${glyph} ${faint(String(x.weight))} `;
+      page.hang(lead, text);
+      if (note) page.hang(' '.repeat(width_(lead)), note, faint);
+    };
     // A heavy miss is what costs a part most, so it alone is drawn in rose.
     for (const x of f.filter(x => x.kind === 'merit')) item(x.value ? green('✓') : (x.weight >= 3 ? rose : muted)('✗'), x, need(x.ask ?? x.id), x.value ? quote(x.evidence) : '');
     for (const x of f.filter(x => x.kind === 'defect' && x.value)) item(rose('✗'), x, `${rose('bad call:')} ${need(x.ask ?? x.id)}`, quote(x.evidence));
@@ -409,18 +442,18 @@ export class InterviewBoard {
       for (const x of checks) item(x.value ? green('✓') : rose('✗'), x, need(x.ask ?? x.id), x.value ? '' : plain(x.evidence));
     }
     page.line();
+    page.flow(faint('all models on this question:'), across(rows, mode, row, x => mean(x.probes.filter(y => y.probe === p.probe && y.score !== undefined).map(y => y.score!))));
+    page.line();
     page.line(muted('Answer'));
     // A build is judged as a page, so its code is named as a file rather than printed.
     const html = p.part === 'craft' ? p.html ?? extractHtml(p.answer) : undefined;
     const said = terminalText(html ? p.answer.replace(/```html[^\n]*\n[\s\S]*?```/gi, '').replace(html, '') : p.answer).replace(/\n{3,}/g, '\n\n').trim();
-    // Answers are markdown; a terminal shows emphasis as bold and needs no heading marks.
-    const shown = said.replace(/^#{1,6}\s+/gm, '').replace(/\*\*([^*\n]+)\*\*/g, (_, t: string) => bold(t));
     if (html) page.line(`  ${faint(`index.html, ${html.trimEnd().split('\n').length} lines`)}`);
-    const text = shown ? wrapTextWithAnsi(shown, Math.max(1, Math.min(w, MAX_TEXT) - 2)) : [];
-    if (!text.length && !html) page.line(`  ${faint('No answer.')}`);
-    for (const l of text.slice(0, ANSWER_LINES)) page.line(`  ${l}`);
-    if (text.length > ANSWER_LINES) page.line(`  ${faint(`… the rest is in interviews/${plain(asked.id)}/interview.json`)}`);
-    page.line();
-    page.flow(faint('all models on this question:'), across(rows, mode, row, x => mean(x.probes.filter(y => y.probe === p.probe && y.score !== undefined).map(y => y.score!))));
+    if (!said && !html) page.line(`  ${faint('No answer.')}`);
+    const text = said ? this.markdown(said, Math.max(1, Math.min(w, MAX_TEXT) - 2)) : [];
+    // Folding away a few lines would cost as much room as it saves.
+    this.long = text.length > ANSWER_PREVIEW + 4;
+    for (const l of this.long && !this.whole ? text.slice(0, ANSWER_PREVIEW) : text) page.line(`  ${l}`);
+    if (this.long && !this.whole) page.line(`  ${accent('⏎')} ${faint(`read all ${text.length} lines`)}`);
   }
 }
