@@ -3,6 +3,7 @@ node_modules/
 .tmp/
 .state/
 runs/
+interviews/
 *.tsbuildinfo
 __pycache__/
 

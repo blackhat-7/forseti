@@ -84,6 +84,7 @@ The model gets a terminal with `gcloud`, `kubectl`, `psql` and `gsutil` and is n
 | `npm start -- compare RUN_ID` | one run's report |
 | `npm start -- regrade` | grade saved tries again after a grader change, without calling a model |
 | `npm start -- tells` | where a model suspected an ops task was staged, so the fake estate can be made more convincing |
+| `npm run interview -- --models A,B [--mode harness]` | the judgment interview: 20 short probes of foresight, priorities, creativity, craft and decisions, apart from the tasks |
 | `npm test` · `npm run test:suite` | framework tests · check every grader against its reference and flawed answer |
 
 ## Learn more
@@ -91,6 +92,7 @@ The model gets a terminal with `gcloud`, `kubectl`, `psql` and `gsutil` and is n
 - [Reference](docs/reference.md): every flag, lane, billing rule and check
 - [Writing tasks](docs/suite-contract.md), including [production-ops tasks](docs/suite-contract.md#world-tasks)
 - [Judging design quality](docs/judging.md) · [Security](docs/security.md) · [Verification](docs/verification.md)
+- [The judgment interview](docs/interview.md): what a model thinks of unasked, alone and through its harness
 - Working on Forseti: start with [AGENTS.md](AGENTS.md)
 
 Screenshots and the video are the real UI: `npm run screenshot [home|live|models|tests|runs]` and `node tools/replay.ts RUN_ID TRIAL_ID[,TRIAL_ID]` regenerate them.

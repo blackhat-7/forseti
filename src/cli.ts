@@ -43,6 +43,11 @@ const help = `FORSETI  ·  evidence-first LLM benchmarks
   npm start -- runs
   npm start -- compare RUN_ID [RUN_ID ...]
 
+  npm run interview -- [--mode bare|harness] [--models ID[=LEVEL],ID] [--parts foresight,priorities,creativity,craft,decisions]
+                  [--probes ID,ID] [--judge provider/model] [--repeat 1] [--parallel 3]
+                                              The judgment interview, apart from the task suite (docs/interview.md)
+  npm run interview -- list | report [ID]
+
 All paths are relative to this workspace. Secrets never go in forseti.json.
 An API key is never chosen for you: --auth env is required to use one. Candidates
 and the design reviewer are listed with their credential before anything runs.
@@ -54,6 +59,7 @@ async function main() {
     help: { type: 'boolean', short: 'h' }, models: { type: 'string' }, tests: { type: 'string' }, repeat: { type: 'string' }, seed: { type: 'string' },
     lane: { type: 'string' }, timeout: { type: 'string' }, turns: { type: 'string' }, tokens: { type: 'string' },
     version: { type: 'string' }, 'allow-metered': { type: 'boolean' }, 'no-cache': { type: 'boolean' }, fresh: { type: 'boolean' }, parallel: { type: 'string' }, auth: { type: 'string' }, prompt: { type: 'string' }, expect: { type: 'string' },
+    parts: { type: 'string' }, probes: { type: 'string' }, judge: { type: 'string' }, mode: { type: 'string' },
   } });
   if (values.help) { console.log(help); return; }
   const root = realpathSync(process.cwd());
@@ -171,6 +177,10 @@ async function main() {
     const ids = positionals.slice(1);
     if (!ids.length) throw new Error('Select run IDs from `npm start -- runs`');
     console.log(app.compare(ids)); console.log(`Saved ${app.exportReport(ids)}`); return;
+  }
+  if (command === 'interview') {
+    const { interviewCommand } = await import('./interview.ts');
+    await interviewCommand(root, app.config, positionals.slice(1), values); return;
   }
   if (command === 'run') {
     const options: RunOptions = { ...DEFAULT_OPTIONS, models: values.models?.split(','), tests: values.tests?.split(','),
