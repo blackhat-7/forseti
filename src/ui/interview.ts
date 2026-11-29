@@ -257,7 +257,7 @@ export class InterviewBoard {
   }
   hints(): string {
     if (!this.rows().length) return '';
-    return [['↑↓ model', '↑↓ part', '↑↓ question', '↑↓ scroll'][this.depth], this.depth < 3 && '⏎ open', 't alone · with tools', this.depth > 0 && 'h back']
+    return [['↑↓/jk model', '↑↓/jk part', '↑↓/jk question', '↑↓/jk scroll'][this.depth], this.depth < 3 && '⏎/l open', 't alone · with tools', this.depth > 0 && 'h/⌫ back']
       .filter(Boolean).join('   ');
   }
 

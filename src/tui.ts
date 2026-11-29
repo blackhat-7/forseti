@@ -869,7 +869,8 @@ export class Dashboard implements Component, Focusable {
       row();
       for (const [keys, what] of [
         ['tab · ←→ · 1–7', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
-        ['⏎ l · h · t', 'interview: open, back, alone / with tools'],
+        ['⏎ · l', 'interview: open the selected row'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['t', 'interview: the model alone / with tools'],
+        ['click', 'select a row; a double click opens it, as ⏎ does'],
         ['a', 'add model or test'], ['d', 'remove, with confirmation'], ['u', 'restore last removed test'],
         ['r', 'review preflight'], ['− +', 'tries per test, or reviewer rounds on Settings'], ['l', 'tools / prompt lane'],
         ['p', 'prompt caching on / off'], ['P', 'tries at once: 1, 2, 4, 8 (saved; local models one at a time)'], ['t · T', 'time limit · turn limit per trial'], ['7', 'settings: design reviewer, local server'], ['R', 'refresh metadata, sends nothing'],

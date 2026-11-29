@@ -126,7 +126,7 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.match(page, /\u0000card\u0000Claude opus\u0000alone\nforesight +70/, 'the selected model previewed in a second card');
   assert.match(page, /Thought of what others missed  ·  1\n +backup cleanup +Always keep the newest backups whatever their age\n\nMissed what others thought of  ·  1 of its 2 misses\n +club quiz night +Include a full rehearsal with real phones$/,
     'the preview sets the model against the others');
-  assert.equal(ui.hints(), '↑↓ model   ⏎ open   t alone · with tools');
+  assert.equal(ui.hints(), '↑↓/jk model   ⏎/l open   t alone · with tools');
 
   assert(ui.key('j'));
   assert.match(view(), /▌ Flash/);
@@ -140,7 +140,7 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.doesNotMatch(page, /Log what it deleted/, 'a need every model missed is not listed');
   assert.match(page, /Bad calls .*\n +backup cleanup +Delete by age alone/);
   assert.match(page, /Page checks failed .*\n +tally +Reacts to a tap/);
-  assert.equal(ui.hints(), '↑↓ part   ⏎ open   t alone · with tools   h back');
+  assert.equal(ui.hints(), '↑↓/jk part   ⏎/l open   t alone · with tools   h/⌫ back');
 
   assert(ui.key('\r'));
   page = view();
@@ -156,7 +156,7 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.match(page, /Checklist +50\n +✗ 3 Always keep the newest backups whatever their age\n +✗ 1 Log what it deleted\n +✓ 2 Show what would be deleted first +“list what would go”\n +✗ 3 bad call: Delete by age alone/);
   assert.match(page, /Answer\n +Step 1\.\n(?: +Step \d+\.\n){13} +… the rest is in interviews\/a\/interview\.json/, 'the answer stops at 14 lines');
   assert.match(page, /all models on this question: Claude opus 50 · Flash 50/);
-  assert.equal(ui.hints(), '↑↓ scroll   t alone · with tools   h back');
+  assert.equal(ui.hints(), '↑↓/jk scroll   t alone · with tools   h/⌫ back');
   assert(!ui.key('\x1b[A') && !ui.key('j'), 'up and down are left to scroll the page');
   assert(ui.key('\r'), 'enter is the view\'s even with nothing below');
   assert.match(view(), /› backup cleanup\u0000/);
