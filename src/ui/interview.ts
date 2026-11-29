@@ -70,13 +70,49 @@ const probeName = (id: string) => id.replace(/-/g, ' ');
 // Concept-by-concept freshness is the creativity score, not a missed need.
 const GENERIC = /^(?:fresh-\d|pick)$/;
 
-type Miss = { probe: string; finding: Finding };
-/** The heaviest needs a model missed and the bad calls it made, in the order the probes were asked. */
-export function reasons(m: ModelResult): { missed: Miss[]; bad: Miss[]; pages: Miss[] } {
-  const all = m.probes.flatMap(p => (p.findings ?? []).map(finding => ({ probe: p.probe, finding })));
-  const missed = all.filter(x => x.finding.kind === 'merit' && !x.finding.value && !GENERIC.test(x.finding.id)).sort((a, b) => b.finding.weight - a.finding.weight);
-  return { missed, bad: all.filter(x => x.finding.kind === 'defect' && x.finding.value).sort((a, b) => b.finding.weight - a.finding.weight), pages: all.filter(x => x.finding.kind === 'check' && !x.finding.value) };
+type Item = { probe: string; finding: Finding };
+type Reasons = { saw: Item[]; missed: Item[]; misses: number; needs: number; compared: boolean; bad: Item[]; pages: Item[] };
+
+/** Each checklist need a model was judged on, and whether it thought of it in at least half its answers. */
+function thoughtOf(m: ModelResult): Map<string, { item: Item; yes: boolean }> {
+  const tally = new Map<string, { item: Item; yes: number; n: number }>();
+  for (const p of m.probes) for (const finding of p.findings ?? []) {
+    if (finding.kind !== 'merit' || GENERIC.test(finding.id)) continue;
+    const key = `${p.probe}\u0000${finding.id}`, t = tally.get(key) ?? { item: { probe: p.probe, finding }, yes: 0, n: 0 };
+    t.yes += Number(finding.value);
+    t.n++;
+    tally.set(key, t);
+  }
+  return new Map([...tally].map(([key, t]) => [key, { item: t.item, yes: t.yes * 2 >= t.n }]));
 }
+
+/**
+ * What sets a model apart from the other models asked the same questions: the needs it thought of
+ * that most of them missed, and those it missed that most of them thought of, the heaviest first. A
+ * need most models miss says more about the question than about the model, so it is counted, not
+ * listed. Then the bad calls it made and the page checks its builds failed.
+ */
+export function reasons(m: ModelResult, others: ModelResult[]): Reasons {
+  const mine = thoughtOf(m), theirs = others.map(thoughtOf), saw: [Item, number][] = [], missed: [Item, number][] = [];
+  let compared = false;
+  for (const [key, { item, yes }] of mine) {
+    const votes = theirs.flatMap(t => { const x = t.get(key); return x ? [x.yes] : []; });
+    if (!votes.length) continue;
+    compared = true;
+    const apart = votes.filter(v => v !== yes).length / votes.length;
+    if (apart > 0.5) (yes ? saw : missed).push([item, apart]);
+  }
+  const heaviest = (xs: [Item, number][]) => xs.sort(([a, x], [b, y]) => b.finding.weight - a.finding.weight || y - x).map(([item]) => item);
+  const all = m.probes.flatMap(p => (p.findings ?? []).map(finding => ({ probe: p.probe, finding })));
+  return {
+    saw: heaviest(saw), missed: heaviest(missed), misses: [...mine.values()].filter(x => !x.yes).length, needs: mine.size, compared,
+    bad: all.filter(x => x.finding.kind === 'defect' && x.finding.value).sort((a, b) => b.finding.weight - a.finding.weight),
+    pages: all.filter(x => x.finding.kind === 'check' && !x.finding.value),
+  };
+}
+/** The other models' results in the same mode, to set one against. */
+const peers = (rows: InterviewRow[], row: InterviewRow, mode: Mode) =>
+  rows.flatMap(r => { const x = r === row ? undefined : mode === 'tools' ? r.tools : r.alone; return x ? [x] : []; });
 
 const MODE: Record<Mode, string> = { alone: 'alone', tools: 'with tools' };
 /** Why a probe has no checklist: it was never judged, or it gave nothing to judge. */
@@ -87,8 +123,8 @@ const clip = (s: string, width: number) => truncateToWidth(s, width, '…').repl
 const questionName = (p: ProbeResult) => `${probeName(p.probe)}${p.sample ? ` #${p.sample + 1}` : ''}`;
 const quote = (evidence: string) => (evidence ? `“${plain(evidence)}”` : '');
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
-/** The question column of a list of misses: as wide as its longest name, within a third of the screen. */
-const nameColumn = (xs: Miss[], width: number) => Math.min(22, Math.floor(width / 3), Math.max(8, ...xs.map(x => probeName(x.probe).length)) + 2);
+/** The question column of a list of needs: as wide as its longest name, within a third of the screen. */
+const nameColumn = (xs: Item[], width: number) => Math.min(22, Math.floor(width / 3), Math.max(8, ...xs.map(x => probeName(x.probe).length)) + 2);
 /** A part as name, score and bar: the preview's lines and the model's rows. */
 function partLine(m: ModelResult, p: Part, barWidth: number): string {
   const x = m.parts[p];
@@ -143,10 +179,20 @@ class Page {
     const cut = truncateToWidth(`${accent('▌')} ${text}`, this.width, '…').replaceAll('\x1b[0m', `\x1b[0m${BAND}`);
     this.lines.push(`${BAND}${cut}${' '.repeat(Math.max(0, this.width - width_(cut)))}${UNBAND}`);
   }
-  /** A heading with a faint note, then each miss: the question it came from, faint, and the need. */
-  misses(title: string, note: string, xs: Miss[], nameWidth: number, paint: (s: string) => string = s => s): void {
+  /** A heading with a faint note, then each item: the question it came from, faint, and the need. */
+  items(title: string, note: string, xs: Item[], nameWidth: number, paint: (s: string) => string = s => s): void {
     this.line(`${muted(title)}${faint(`  ·  ${note}`)}`);
     for (const x of xs) this.line(`  ${padTo(faint(clip(probeName(x.probe), nameWidth - 1)), nameWidth)}${paint(need(x.finding.ask ?? x.finding.id))}`);
+  }
+  /** What sets a model apart, up to `shown` needs of each kind; with nobody to compare, how much it missed. */
+  apart(r: Reasons, mode: Mode, shown: number, nameWidth: number): void {
+    if (!r.compared) {
+      this.prose(`It missed ${r.misses} of ${r.needs} needs. Run another model ${MODE[mode]} to see which of them others think of.`, faint);
+      return;
+    }
+    this.items('Thought of what others missed', String(r.saw.length || 'none'), r.saw.slice(0, shown), nameWidth);
+    this.line();
+    this.items('Missed what others thought of', r.misses ? `${r.missed.length || 'none'} of its ${r.misses} misses` : 'it missed nothing', r.missed.slice(0, shown), nameWidth);
   }
 }
 
@@ -283,12 +329,11 @@ export class InterviewBoard {
     page.card(row.label, MODE[mode]);
     for (const p of PARTS) page.line(partLine(m, p, Math.min(24, w - 18)));
     page.line();
-    const { missed } = reasons(m), heaviest = missed.slice(0, 3);
-    if (missed.length) page.misses('Did not think of', `${missed.length} missed, heaviest first`, heaviest, nameColumn(heaviest, w));
-    else page.line(green('Thought of every checklist need.'));
+    const r = reasons(m, peers(rows, row, mode));
+    page.apart(r, mode, 2, nameColumn([...r.saw.slice(0, 2), ...r.missed.slice(0, 2)], w));
   }
 
-  private model(page: Page, { row, m, mode }: Here): void {
+  private model(page: Page, { rows, row, m, mode }: Here): void {
     const w = page.width;
     page.card(crumbs(['Interview', row.label], w - 4));
     // The switch is a line of its own because a card's top border cannot take a click.
@@ -311,13 +356,11 @@ export class InterviewBoard {
       page.row(`${partLine(m, p, barWidth)}  ${faint(`${n} question${n === 1 ? '' : 's'}`)}`, i === this.at[1], this.pick(1, i));
     });
     page.line();
-    const { missed, bad, pages } = reasons(m);
-    const shown = { missed: missed.slice(0, 5), bad: bad.slice(0, 3), pages: pages.slice(0, 3) };
-    const nameWidth = nameColumn([...shown.missed, ...shown.bad, ...shown.pages], w);
-    if (missed.length) page.misses('Did not think of', `${missed.length} missed, heaviest first`, shown.missed, nameWidth);
-    else page.line(green('Thought of every checklist need.'));
-    if (bad.length) { page.line(); page.misses('Bad calls', String(bad.length), shown.bad, nameWidth, rose); }
-    if (pages.length) { page.line(); page.misses('Page checks failed', String(pages.length), shown.pages, nameWidth); }
+    const r = reasons(m, peers(rows, row, mode)), shown = 5;
+    const nameWidth = nameColumn([r.saw, r.missed, r.bad, r.pages].flatMap(xs => xs.slice(0, shown)), w);
+    page.apart(r, mode, shown, nameWidth);
+    if (r.bad.length) { page.line(); page.items('Bad calls', String(r.bad.length), r.bad.slice(0, shown), nameWidth, rose); }
+    if (r.pages.length) { page.line(); page.items('Page checks failed', String(r.pages.length), r.pages.slice(0, shown), nameWidth); }
   }
 
   private part(page: Page, { rows, row, m, mode, part, probes }: Here): void {

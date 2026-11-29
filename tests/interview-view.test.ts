@@ -41,7 +41,11 @@ const interview = (id: string, created: string, mode: 'bare' | 'harness', models
   options: { mode, repeat: 1, parallel: 1, timeout: 60, maxTokens: 1000, parts: ['foresight', 'priorities', 'creativity', 'craft', 'decisions'] }, models, ...extra,
 });
 const parts = { foresight: 0.7, priorities: 0.8, creativity: 0.4, craft: 0.9, decisions: 0.85 };
-const ALONE = interview('a', '2026-01-01T00:00:00Z', 'bare', [result('opus', 'Claude opus', 0.74, parts), result('local-flash', 'Flash', 0.55, { ...parts, foresight: 0.39 }, { served: 'flash.gguf' })]);
+// Opus thought of keeping the newest backups, which Flash missed, and missed the rehearsal Flash thought of.
+const OPUS = result('opus', 'Claude opus', 0.74, parts);
+OPUS.probes[0]!.findings![0] = finding('keep-newest', 'merit', true, 3, 'Does the plan always keep the newest backups (for example the last 7) whatever their age?', 'keep the last 7');
+OPUS.probes[1]!.findings![0] = finding('rehearsal', 'merit', false, 2, 'Does the done-check include a full rehearsal with real phones?');
+const ALONE = interview('a', '2026-01-01T00:00:00Z', 'bare', [OPUS, result('local-flash', 'Flash', 0.55, { ...parts, foresight: 0.39 }, { served: 'flash.gguf' })]);
 const TOOLS = interview('b', '2026-01-02T00:00:00Z', 'harness', [result('claude-local-offline', 'Local alone', 0.71, { ...parts, foresight: 0.49 }, { served: 'flash.gguf' })]);
 
 function save(root: string, i: Interview) {
@@ -77,9 +81,25 @@ test('a checklist question reads as the need it names', () => {
   assert.equal(need('Before changing code, does it try to reproduce the problem?'), 'Before changing code, does it try to reproduce the problem');
 });
 
-test('the reasons are the heaviest missed needs, the bad calls and failed page checks, never concept-by-concept freshness', () => {
-  const { missed, bad, pages } = reasons(result('m', 'M', 0.5, parts));
-  assert.deepEqual(missed.map(x => x.finding.id), ['keep-newest', 'log']);
+test('a model is set against the others: what it thought of that most missed, and what it missed that most thought of', () => {
+  // Each model's answers to two questions: whether it thought of each need, keyed by need and weight.
+  const answers = (name: string, needs: Record<string, boolean>, only: Record<string, boolean> = {}) => result(name, name, 0.5, parts, { probes: [
+    probe('backup-cleanup', 'foresight', 0.5, [
+      ...Object.entries(needs).map(([id, yes]) => finding(id, 'merit', yes, Number(id.at(-1)), `Does the plan ${id}?`)),
+      finding('fresh-1', 'merit', false, 1, 'Is concept 1 clearly outside the usual ideas listed?'),
+    ]),
+    probe('club-quiz-night', 'foresight', 0.5, Object.entries(only).map(([id, yes]) => finding(id, 'merit', yes, 2, `Does the plan ${id}?`))),
+  ] });
+  const m = answers('M', { a1: true, b3: false, c1: false, d2: true }, { e2: false });
+  const others = [answers('A', { a1: false, b3: true, c1: false, d2: false }), answers('B', { a1: false, b3: true, c1: true, d2: true }), answers('C', { a1: true, b3: false, c1: false, d2: false })];
+  const r = reasons(m, others);
+  assert.deepEqual(r.saw.map(x => x.finding.id), ['d2', 'a1'], 'two of three others missed each, the heavier first');
+  assert.deepEqual(r.missed.map(x => x.finding.id), ['b3'], 'two of three others thought of it');
+  assert.equal(r.misses, 3, 'c1, which most others missed too, and e2, which nobody else was asked, count but are not listed');
+  assert.equal(r.needs, 5, 'concept-by-concept freshness is not a need');
+  assert(r.compared);
+  assert(!reasons(m, []).compared, 'with nobody to compare, nothing sets it apart');
+  const { bad, pages } = reasons(result('m', 'M', 0.5, parts), []);
   assert.deepEqual(bad.map(x => x.finding.id), ['blind-delete']);
   assert.deepEqual(pages.map(x => x.finding.id), ['responds']);
   assert.equal(stripVTControlCharacters(profile(result('m', 'M', 0.5, { foresight: 0, craft: 1 }))), '▁ · · █ ·', 'one glyph per part, a dot where a part was not asked');
@@ -104,7 +124,8 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.match(page, /▌ Claude opus .* 74 ±8 +·/, 'no run with tools yet');
   assert.match(page, /  Flash .* 55 ±8 +71 \+16/, 'alone with its range, then with tools and the change');
   assert.match(page, /\u0000card\u0000Claude opus\u0000alone\nforesight +70/, 'the selected model previewed in a second card');
-  assert.match(page, /Did not think of .*\n +backup cleanup +Always keep the newest backups whatever their age/);
+  assert.match(page, /Thought of what others missed  ·  1\n +backup cleanup +Always keep the newest backups whatever their age\n\nMissed what others thought of  ·  1 of its 2 misses\n +club quiz night +Include a full rehearsal with real phones$/,
+    'the preview sets the model against the others');
   assert.equal(ui.hints(), '↑↓ model   ⏎ open   t alone · with tools');
 
   assert(ui.key('j'));
@@ -115,7 +136,8 @@ test('enter and l go down to a model, a part and a question; back, h and backspa
   assert.match(page, /\u0000card\u0000Interview › Flash\u0000\n alone 55 ±8 │ with tools 71 ±8 +\+16 +5 min · 32k tokens/);
   assert.match(page, /▌ foresight +39 .* 2 questions/);
   assert.match(page, /  decisions +85 .* 0 questions/);
-  assert.match(page, /Did not think of .*\n +backup cleanup +Always keep the newest backups whatever their age\n +backup cleanup +Log what it deleted/);
+  assert.match(page, /Thought of what others missed  ·  1\n +club quiz night +Include a full rehearsal with real phones\n\nMissed what others thought of  ·  1 of its 2 misses\n +backup cleanup +Always keep the newest backups whatever their age\n/);
+  assert.doesNotMatch(page, /Log what it deleted/, 'a need every model missed is not listed');
   assert.match(page, /Bad calls .*\n +backup cleanup +Delete by age alone/);
   assert.match(page, /Page checks failed .*\n +tally +Reacts to a tap/);
   assert.equal(ui.hints(), '↑↓ part   ⏎ open   t alone · with tools   h back');
@@ -157,6 +179,7 @@ test('t swaps alone for with tools at every level without moving', () => {
   assert.match(view(), /\u0000card\u0000Flash\u0000with tools\nforesight +49/);
   press('\r');
   assert.match(view(), /▌ foresight +49/);
+  assert.match(view(), /It missed 2 of 5 needs\. Run another model with tools to see which of them others think of\./, 'no other model has run with tools');
   press('\r', 'j');
   let page = view();
   assert.match(page, /\u0000card\u0000Interview › Flash › foresight\u0000with tools/);

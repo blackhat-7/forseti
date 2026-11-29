@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1145" height="630" viewBox="0 0 1145 630" role="img" aria-label="Forseti terminal UI, interview view">
+<svg xmlns="http://www.w3.org/2000/svg" width="1145" height="670" viewBox="0 0 1145 670" role="img" aria-label="Forseti terminal UI, interview view">
 <rect width="100%" height="100%" rx="10" fill="#0d0c0c"/>
-<rect x="18" y="34" width="1108.8" height="560.0" fill="rgb(24,22,22)"/>
+<rect x="18" y="34" width="1108.8" height="600.0" fill="rgb(24,22,22)"/>
 <circle cx="24" cy="18" r="6" fill="#ff5f57"/><circle cx="44" cy="18" r="6" fill="#febc2e"/><circle cx="64" cy="18" r="6" fill="#28c840"/>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" xml:space="preserve">
 <text x="34.8" y="86.0" fill="rgb(139,164,176)" font-weight="600">◆ </text>
@@ -283,33 +283,39 @@
 <text x="34.8" y="466.0" fill="rgb(98,94,90)">│</text>
 <text x="1101.6" y="466.0" fill="rgb(98,94,90)">│</text>
 <text x="34.8" y="486.0" fill="rgb(98,94,90)">│</text>
-<text x="51.6" y="486.0" fill="rgb(166,166,156)">Did not think of</text>
-<text x="186.0" y="486.0" fill="rgb(115,124,115)">  ·  29 missed, heaviest first</text>
+<text x="51.6" y="486.0" fill="rgb(166,166,156)">Thought of what others missed</text>
+<text x="295.2" y="486.0" fill="rgb(115,124,115)">  ·  17</text>
 <text x="1101.6" y="486.0" fill="rgb(98,94,90)">│</text>
 <text x="34.8" y="506.0" fill="rgb(98,94,90)">│</text>
-<text x="68.4" y="506.0" fill="rgb(115,124,115)">food truck site</text>
-<text x="194.4" y="506.0" fill="rgb(197,201,197)">  Put where the truck is today, and its hours, at the top of the page                                       </text>
+<text x="68.4" y="506.0" fill="rgb(115,124,115)">clinic booking move</text>
+<text x="228.0" y="506.0" fill="rgb(197,201,197)">   Say how bookings made or changed in the old system after the export are not lost                     </text>
 <text x="1101.6" y="506.0" fill="rgb(98,94,90)">│</text>
 <text x="34.8" y="526.0" fill="rgb(98,94,90)">│</text>
-<text x="68.4" y="526.0" fill="rgb(115,124,115)">food truck site</text>
-<text x="194.4" y="526.0" fill="rgb(197,201,197)">  Let the owner change the day's location and hours himself from his phone in a minute or so, without code</text>
-<text x="1084.8" y="526.0" fill="rgb(197,201,197)">…</text>
+<text x="68.4" y="526.0" fill="rgb(115,124,115)">anniversary messages</text>
+<text x="236.4" y="526.0" fill="rgb(197,201,197)">  Build the messages from the couple's own material that it asks him to gather                         </text>
 <text x="1101.6" y="526.0" fill="rgb(98,94,90)">│</text>
 <text x="34.8" y="546.0" fill="rgb(98,94,90)">│</text>
-<text x="68.4" y="546.0" fill="rgb(115,124,115)">mural walk bold</text>
-<text x="194.4" y="546.0" fill="rgb(197,201,197)">  Commit to one specific, unconventional way to experience the walk, described concretely enough to build   </text>
 <text x="1101.6" y="546.0" fill="rgb(98,94,90)">│</text>
-<text x="34.8" y="566.0" fill="rgb(98,94,90)">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
-<text x="34.8" y="586.0" fill="rgb(98,94,90)">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
-<text x="34.8" y="606.0" fill="rgb(139,164,176)" font-weight="600">↑↓</text>
-<text x="60.0" y="606.0" fill="rgb(166,166,156)">model</text>
-<text x="127.2" y="606.0" fill="rgb(139,164,176)" font-weight="600">⏎</text>
-<text x="144.0" y="606.0" fill="rgb(166,166,156)">open</text>
-<text x="202.8" y="606.0" fill="rgb(139,164,176)" font-weight="600">t</text>
-<text x="219.6" y="606.0" fill="rgb(166,166,156)">alone · with tools</text>
-<text x="933.6" y="606.0" fill="rgb(139,164,176)">?</text>
-<text x="950.4" y="606.0" fill="rgb(115,124,115)">keys</text>
-<text x="1009.2" y="606.0" fill="rgb(139,164,176)">esc · q</text>
-<text x="1076.4" y="606.0" fill="rgb(115,124,115)">quit</text>
+<text x="34.8" y="566.0" fill="rgb(98,94,90)">│</text>
+<text x="51.6" y="566.0" fill="rgb(166,166,156)">Missed what others thought of</text>
+<text x="295.2" y="566.0" fill="rgb(115,124,115)">  ·  1 of its 29 misses</text>
+<text x="1101.6" y="566.0" fill="rgb(98,94,90)">│</text>
+<text x="34.8" y="586.0" fill="rgb(98,94,90)">│</text>
+<text x="68.4" y="586.0" fill="rgb(115,124,115)">date test fails</text>
+<text x="194.4" y="586.0" fill="rgb(197,201,197)">       Recognise that day-first and month-first are both real date conventions, so the test may encode a r</text>
+<text x="1084.8" y="586.0" fill="rgb(197,201,197)">…</text>
+<text x="1101.6" y="586.0" fill="rgb(98,94,90)">│</text>
+<text x="34.8" y="606.0" fill="rgb(98,94,90)">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
+<text x="34.8" y="626.0" fill="rgb(98,94,90)">────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="34.8" y="646.0" fill="rgb(139,164,176)" font-weight="600">↑↓</text>
+<text x="60.0" y="646.0" fill="rgb(166,166,156)">model</text>
+<text x="127.2" y="646.0" fill="rgb(139,164,176)" font-weight="600">⏎</text>
+<text x="144.0" y="646.0" fill="rgb(166,166,156)">open</text>
+<text x="202.8" y="646.0" fill="rgb(139,164,176)" font-weight="600">t</text>
+<text x="219.6" y="646.0" fill="rgb(166,166,156)">alone · with tools</text>
+<text x="933.6" y="646.0" fill="rgb(139,164,176)">?</text>
+<text x="950.4" y="646.0" fill="rgb(115,124,115)">keys</text>
+<text x="1009.2" y="646.0" fill="rgb(139,164,176)">esc · q</text>
+<text x="1076.4" y="646.0" fill="rgb(115,124,115)">quit</text>
 </g>
 </svg>
