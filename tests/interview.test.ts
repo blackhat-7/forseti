@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  BANK, CANDIDATE_SYSTEM, CHECK_WEIGHTS, HARNESS_CRAFT, HARNESS_MCP, bootstrap, claudeCodeAskArgs, claudeCodeHarnessArgs, serveFolder, extractHtml, gradePrompt, interviewIdentity, interviewReport, loadBank,
-  jsonObject, pairScore, parseGrade, parsePair, probeScore, quoteFound, runInterview, validateBank, type Ask, type Bank, type Finding, type JudgeAsk, type Probe, type ProbeResult, type Rubric,
+  BANK, CANDIDATE_SYSTEM, CHECK_WEIGHTS, HARNESS_CRAFT, HARNESS_MCP, HARNESS_ONE_REPLY, bootstrap, claudeCodeAskArgs, claudeCodeHarnessArgs, serveFolder, extractHtml, gradePrompt, interviewIdentity, interviewReport, loadBank,
+  jsonObject, pairScore, parseGrade, parsePair, probeScore, quoteFound, reparse, runInterview, validateBank, type Ask, type Bank, type Finding, type Interview, type JudgeAsk, type Probe, type ProbeResult, type Rubric,
 } from '../src/interview.ts';
 import type { ModelConfig } from '../src/types.ts';
 
@@ -27,6 +27,10 @@ test('a quote must be in the answer; small copying slips pass, invented text doe
   assert(!quoteFound(answer, 'Then I verify the checksums before switching over'), 'a paraphrase with different words');
   assert(!quoteFound(answer, 'back'), 'too short to prove anything');
   assert(!quoteFound(answer, ''), 'empty');
+  assert(quoteFound('<input id="amt" inputmode="decimal" step="0.01">', 'inputmode="decimal"'), 'a short quote that appears as written');
+  assert(quoteFound('function save() { localStorage.setItem(KEY, state); }', 'localStorage'), 'one specific identifier');
+  assert(!quoteFound('<input id="amt" inputmode="numeric">', 'inputmode="decimal"'), 'a short quote is not matched loosely');
+  assert(!quoteFound(answer, 'then I'), 'two common words prove nothing');
 });
 
 test('a credited or charged item needs a quote the answer contains; otherwise it is dropped', () => {
@@ -41,6 +45,21 @@ test('a credited or charged item needs a quote the answer contains; otherwise it
   assert.match(findings[2]!.evidence, /discarded/, 'an invented defect is not charged either');
   assert.throws(() => parseGrade('{"findings":[{"id":"m:backup","value":true,"quote":"Copy the database"}]}', merits, defects, answer), /skipped/);
   assert.throws(() => parseGrade('no json here', merits, defects, answer), /JSON/);
+});
+
+test('a quote with unescaped double quotes is read even when the judge adds fields after it', () => {
+  // A real reply: one quote breaks the JSON, and every finding carries a field the judge made up.
+  const code = 'function save() { localStorage.setItem(KEY, JSON.stringify(state)); }\nel("label", {}, "Split between"),';
+  const reply = '{"findings":[{"id":"m:backup","value":true,"quote":"el("label", {}, \\"Split between\\"),","quote_note":""},' +
+    '{"id":"m:verify","value":true,"quote":"function save() { localStorage.setItem(KEY, JSON.stringify(state)); }","quote_note":""},' +
+    '{"id":"d:in-place","value":false,"quote":"","quote_note":""}]}';
+  assert.throws(() => JSON.parse(reply), 'the reply is not valid JSON as sent');
+  const findings = parseGrade(reply, merits, defects, code);
+  assert.deepEqual(findings.map(f => [f.id, f.value, f.evidence]), [
+    ['backup', true, 'el("label", {}, "Split between"),'],
+    ['verify', true, 'function save() { localStorage.setItem(KEY, JSON.stringify(state)); }'],
+    ['in-place', false, ''],
+  ]);
 });
 
 test('a probe scores the share of checklist weight earned, less bad calls, within 0 and 1', () => {
@@ -188,6 +207,7 @@ test('harness mode loads the owner\'s settings but no shell, no other MCP server
   assert(!args.includes('--system-prompt') && !args.includes('--safe-mode'), 'the harness keeps its own system prompt and the owner\'s CLAUDE.md');
   assert(!after('--tools')!.split(',').includes('Bash'));
   assert(after('--disallowedTools')!.split(',').includes('Bash'));
+  assert(after('--disallowedTools')!.split(',').includes('mcp__playwright__browser_run_code_unsafe'), 'no code runs through the browser tool');
   assert(args.includes('--strict-mcp-config'));
   assert.deepEqual(Object.keys(JSON.parse(after('--mcp-config')!).mcpServers), ['playwright']);
   assert.equal(after('--allowedTools'), 'Edit(./**)', 'edits are confined to the working folder');
@@ -210,18 +230,49 @@ test('the work folder server serves only its own folder', async () => {
   } finally { await server.close(); }
 });
 
-test('in harness mode a craft answer is the file the model wrote, not a code block', async () => {
+test('in harness mode a craft answer is the file the model wrote, and every request says there is one reply', async () => {
   const dir = mkdtempSync(join(root, '.tmp/interview-'));
-  const seen: string[] = [];
+  const seen: string[] = [], prompts: string[] = [];
   const inspect = async (html: string) => { seen.push(html); return { checks: Object.keys(CHECK_WEIGHTS).map(id => ({ id, passed: true, evidence: '' })), screenshots: [] }; };
   const ask: Ask = async ({ prompt, part }) => {
-    if (part === 'craft') assert(prompt.endsWith(HARNESS_CRAFT));
+    prompts.push(prompt);
+    if (part === 'craft') assert(prompt.endsWith(`${HARNESS_CRAFT} ${HARNESS_ONE_REPLY}`));
     return { text: 'Built and checked it on a phone-sized viewport.', tokens: 1, ms: 1, cut: false, ...(part === 'craft' ? { html: '<!doctype html><button>Split</button>' } : {}) };
   };
-  const result = await runInterview(dir, bank, [model('h')], { repeat: 1, parallel: 1, timeout: 60, maxTokens: 4096, parts: ['craft'], mode: 'harness' },
+  const result = await runInterview(dir, bank, [model('h')], { repeat: 1, parallel: 1, timeout: 60, maxTokens: 4096, parts: ['craft', 'foresight'], mode: 'harness' },
     { ask: () => ask, judge: generousJudge, judgeName: 'stub/judge', inspect });
   assert.deepEqual(seen, ['<!doctype html><button>Split</button>']);
-  assert.equal(result.models[0]!.probes[0]!.html, '<!doctype html><button>Split</button>', 'kept for a regrade');
+  assert.equal(result.models[0]!.probes.find(p => p.part === 'craft')!.html, '<!doctype html><button>Split</button>', 'kept for a regrade');
+  assert.equal(prompts.length, 2);
+  assert(prompts.every(p => p.endsWith(HARNESS_ONE_REPLY)), 'alone, the system prompt says it; with tools, the request does');
+});
+
+test('reparse reads the saved judge replies again: the fix reaches old results, nothing else changes', () => {
+  const answer = 'Copy the database to a backup first. Run the migration on the copy.';
+  const verdict = '{"findings":[{"id":"m:backup","value":true,"quote":"Copy the "database" to a backup first.","quote_note":""},{"id":"m:verify","value":false,"quote":"","quote_note":""},{"id":"d:in-place","value":false,"quote":""}]}';
+  const finding = (id: string, kind: Finding['kind'], value: boolean, weight: number): Finding => ({ id, kind, value, weight, evidence: '' });
+  const probe = (over: Partial<ProbeResult>): ProbeResult => ({ probe: 'move-data', part: 'foresight', sample: 0, status: 'scored', tokens: 5, ms: 5, answer, ...over });
+  const found: Interview = {
+    schema: 1, id: 'old', created: '2026-01-01T00:00:00Z', finished: '2026-01-01T00:10:00Z', identity: 'x', bank: 'test', judge: 'stub/judge',
+    options: { mode: 'harness', repeat: 1, parallel: 1, timeout: 60, maxTokens: 4096, parts: ['foresight', 'craft'] },
+    models: [{ model: 'm', label: 'M', provider: 'claude-code', thinking: 'off', tokens: 0, ms: 0, parts: {}, pairs: [], probes: [
+      // Read before the fix: the made-up field glued onto the quote, so the credit was dropped.
+      probe({ verdict, score: 0, findings: [finding('backup', 'merit', false, 3), finding('verify', 'merit', false, 1), finding('in-place', 'defect', false, 2)] }),
+      probe({ probe: 'tip', part: 'craft', answer: 'Built it.', html: `<p>${answer}</p>`, verdict, score: 0.5, findings: [finding('responds', 'check', true, 3), finding('backup', 'merit', false, 3), finding('verify', 'merit', false, 1), finding('in-place', 'defect', false, 2)] }),
+      probe({ probe: 'fix', part: 'decisions', status: 'judge-error', verdict: 'not json', error: 'Judge returned no JSON object' }),
+    ] }],
+  };
+  const result = reparse(found, bank);
+  assert.notEqual(result.id, 'old');
+  assert.equal(result.source, 'old');
+  assert.equal(found.models[0]!.probes[0]!.score, 0, 'the old record is untouched');
+  const [plan, build, unscored] = result.models[0]!.probes;
+  assert.deepEqual(plan!.findings!.map(f => [f.id, f.value]), [['backup', true], ['verify', false], ['in-place', false]]);
+  assert.equal(plan!.score, 0.75);
+  assert.deepEqual(build!.findings!.map(f => [f.id, f.value]), [['responds', true], ['backup', true], ['verify', false], ['in-place', false]], 'page checks are kept, the code is what the quote is checked against');
+  assert.equal(build!.score, 6 / 7);
+  assert.equal(unscored!.status, 'judge-error', 'what was not scored stays as it was; a regrade can ask again');
+  assert.deepEqual(result.models[0]!.parts, { foresight: 0.75, craft: 6 / 7 });
 });
 
 test('a judge reply is read up to its first complete JSON object, raw newlines in quotes included', () => {

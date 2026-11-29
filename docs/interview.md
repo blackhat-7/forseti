@@ -11,6 +11,7 @@ npm run interview -- --mode harness --models claude-code-opus=medium,claude-loca
 npm run interview -- list
 npm run interview -- report [ID]
 npm run interview -- regrade ID --judge claude-code/opus    # same answers, another judge
+npm run interview -- reparse ID     # same judge replies, read again after a fix to reading them
 ```
 
 `--models` takes forseti.json IDs; `ID=LEVEL` sets that model's thinking for this interview only.
@@ -25,7 +26,11 @@ npm run interview -- regrade ID --judge claude-code/opus    # same answers, anot
   graded on their own harness's instructions. This is the model's own judgment.
 - **harness** — the model through Claude Code as the owner runs it: user settings, CLAUDE.md and
   skills (`--setting-sources user`), Claude Code's own system prompt, and tools: files, web search
-  and fetch, subagents, skills, and a private headless browser (Playwright MCP, `--isolated`).
+  and fetch, subagents, skills, and a private headless browser (Playwright MCP, `--isolated`, without
+  its code runner, which runs Playwright code in a Node VM and so is a shell by another name).
+  Alone, the system prompt says the candidate gets one reply; Claude Code's prompt cannot, so every
+  request says it instead. Without it, Claude candidates spent their answers on questions nobody
+  would answer.
   Each answer runs in a fresh folder outside every repository. Edits are allowed only inside it,
   there is no shell, and no other MCP server is loaded: the owner's own servers can send mail and
   messages or move money, and a cleanup probe must never touch the real machine. A craft probe
@@ -52,8 +57,12 @@ Probes: `suites/interview/interview.json`. Checklists: `suites/interview/private
   quote the answer for every true. A quote is checked against the answer word by word: it stands
   when 85% of its words appear in order in a window barely longer than the quote, so a judge's
   copying slip (a dropped word, a mistyped colour code, a clipped word at either end) does not cost
-  the candidate, and invented or paraphrased text never matches. An unproven true is dropped,
-  whether it would have credited the candidate or charged it. The judge's raw reply is saved.
+  the candidate, and invented or paraphrased text never matches. A quote under three words must
+  appear exactly as written and be at least 10 characters long: `inputmode="decimal"` proves a
+  number keypad, "back" proves nothing. An unproven true is dropped, whether it would have credited
+  the candidate or charged it, so a need met by leaving something out ("no sound needed") cannot be
+  credited. The judge's raw reply is saved, and `reparse ID` reads every saved reply again, so a fix
+  to reading replies reaches old results without asking a judge twice.
 - **Merits and defects.** Merits are what the answer handles (weight 1–3); defects are bad calls
   it makes. A probe scores the merit weight earned less the defects, divided by the merit weight,
   clamped to 0–1.

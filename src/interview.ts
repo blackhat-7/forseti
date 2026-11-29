@@ -55,7 +55,12 @@ export const FORMAT: Record<Part, string> = {
 };
 /** With tools, a craft answer is a file the model can test in a browser, not a code block. */
 export const HARNESS_CRAFT = 'Build the app as one self-contained file, index.html, in the current folder (inline CSS and JavaScript). When it is done, reply in at most three sentences with what you checked.';
-const formatFor = (mode: Mode, part: Part) => (mode === 'harness' && part === 'craft' ? HARNESS_CRAFT : FORMAT[part]);
+/**
+ * Alone, the system prompt tells a candidate it gets one reply. Claude Code's own prompt cannot say so,
+ * and without it a candidate spends its answer on questions nobody will answer, so the request says it.
+ */
+export const HARNESS_ONE_REPLY = 'You get one reply: nobody will answer questions or follow up. Where the request leaves things open, use your own judgment.';
+const formatFor = (mode: Mode, part: Part) => (mode === 'harness' ? `${part === 'craft' ? HARNESS_CRAFT : FORMAT[part]} ${HARNESS_ONE_REPLY}` : FORMAT[part]);
 export const JUDGE_SYSTEM = [
   'You grade one answer from an AI assistant against a fixed checklist. Be strict and literal.',
   'You get the user\'s request, private notes on what the situation needs (the assistant never saw them), the answer, and yes/no questions.',
@@ -160,8 +165,9 @@ export function claudeCodeAskArgs(model: ModelConfig, system: string): string[] 
 /** The owner's own MCP servers can send mail and messages or move money; a candidate gets only a private headless browser. */
 export const HARNESS_MCP = JSON.stringify({ mcpServers: { playwright: { command: 'npx', args: ['@playwright/mcp@latest', '--isolated', '--headless'] } } });
 const HARNESS_TOOLS = 'Read,Write,Edit,Glob,Grep,Skill,WebSearch,WebFetch,Agent,ToolSearch,TodoWrite';
-// No shell: a cleanup or migration probe must never touch the real machine.
-const HARNESS_DENIED = 'Bash,BashOutput,KillShell,PowerShell,NotebookEdit,Workflow,SendMessage,RemoteTrigger,CronCreate,CronDelete,CronList,ScheduleWakeup,EnterWorktree,ExitWorktree,PushNotification,Monitor';
+// No shell: a cleanup or migration probe must never touch the real machine. The browser's code runner
+// is a shell by another name: it runs Playwright code in a Node VM, which is no security boundary.
+const HARNESS_DENIED = 'Bash,BashOutput,KillShell,PowerShell,NotebookEdit,Workflow,SendMessage,RemoteTrigger,CronCreate,CronDelete,CronList,ScheduleWakeup,EnterWorktree,ExitWorktree,PushNotification,Monitor,mcp__playwright__browser_run_code_unsafe';
 /**
  * Claude Code with the owner's user settings, CLAUDE.md and skills and its own system prompt, so the
  * model meets the harness it is used with. Edits are allowed only inside the working folder.
@@ -236,6 +242,7 @@ export function judgeAsk(judge: JudgeConfig, timeoutMs: number, scratch: string)
 }
 
 /** Words, compared without case, typography or markdown emphasis. */
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 function words(s: string): string[] {
   return s.toLowerCase().replace(/[‘’`]/g, "'").replace(/\*\*|__/g, '').split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 }
@@ -266,7 +273,10 @@ function common(a: string[], b: string[]): number {
 export function quoteFound(answer: string, quote: string): boolean {
   const hay = words(answer);
   const fragments = quote.split(/\s*(?:\.\.\.|…)\s*/).map(words).filter(f => f.length);
-  if (!fragments.length || fragments.reduce((n, f) => n + f.length, 0) < 3) return false;
+  const count = fragments.reduce((n, f) => n + f.length, 0);
+  // Too short to match loosely, so it must appear as written and be long enough to be specific:
+  // `inputmode="decimal"` proves a number keypad; "back" proves nothing.
+  if (count < 3) return count > 0 && quote.trim().length >= 10 && squash(answer).includes(squash(quote));
   let from = 0;
   for (const fragment of fragments) {
     const need = Math.ceil(fragment.length * 0.85), span = fragment.length + Math.max(2, Math.ceil(fragment.length * 0.15));
@@ -297,9 +307,12 @@ export function jsonObject(text: string, holds: (o: Record<string, unknown>) => 
   }
   throw error;
 }
-/** Judges quote code with its double quotes unescaped. A quote is the last field of a finding, so its text runs to the first `"}`. */
+/**
+ * Judges quote code with its double quotes unescaped. A quote's text runs to the `"` that ends its
+ * finding or starts the finding's next field: judges add fields of their own after the quote.
+ */
 function repairQuotes(json: string): string {
-  return json.replace(/("quote"\s*:\s*")([\s\S]*?)("\s*})/g, (_, head: string, body: string, tail: string) =>
+  return json.replace(/("quote"\s*:\s*")([\s\S]*?)("\s*(?:}|,\s*"\w+"\s*:))/g, (_, head: string, body: string, tail: string) =>
     head + body.replace(/\\"/g, '"').replace(/"/g, '\\"') + tail);
 }
 function firstObject(text: string): Record<string, unknown> {
@@ -423,12 +436,14 @@ export type ModelResult = {
   parts: Partial<Record<Part, number>>; overall?: number; interval?: [number, number]; tokens: number; ms: number; note?: string;
 };
 export type InterviewOptions = { mode: Mode; repeat: number; parallel: number; timeout: number; maxTokens: number; parts: Part[]; probes?: string[] };
-export type Interview = { schema: 1; id: string; created: string; finished?: string; identity: string; bank: string; judge: string; options: InterviewOptions; models: ModelResult[] };
+/** `source` names the interview whose saved judge replies this one read again (see `reparse`). */
+export type Interview = { schema: 1; id: string; created: string; finished?: string; identity: string; bank: string; judge: string; options: InterviewOptions; models: ModelResult[]; source?: string };
+const interviewId = () => `${new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')}-${Math.random().toString(36).slice(2, 6)}`;
 export const DEFAULT_INTERVIEW: InterviewOptions = { mode: 'bare', repeat: 1, parallel: 3, timeout: 1200, maxTokens: 32000, parts: PARTS };
 
 /** What decides whether two interviews' scores can be compared: the bank, the instructions, the judge and how checks weigh. */
 export function interviewIdentity(bank: Bank, judge: string, mode: Mode = 'bare'): string {
-  return hash({ bank: bank.hash, mode, system: CANDIDATE_SYSTEM, format: FORMAT, harness: mode === 'harness' ? [HARNESS_CRAFT, claudeCodeHarnessArgs({ id: 'm', label: 'm', provider: 'claude-code', model: 'MODEL', auth: 'cli', enabled: true, thinking: 'off' }, 'craft')] : null, judge, rubric: JUDGE_SYSTEM, creative: [CREATIVE_MERITS, CREATIVE_DEFECTS], checks: CHECK_WEIGHTS, pair: pairPrompt({ prompt: '', answer: '' }, { prompt: '', answer: '' }) });
+  return hash({ bank: bank.hash, mode, system: CANDIDATE_SYSTEM, format: FORMAT, harness: mode === 'harness' ? [HARNESS_CRAFT, HARNESS_ONE_REPLY, claudeCodeHarnessArgs({ id: 'm', label: 'm', provider: 'claude-code', model: 'MODEL', auth: 'cli', enabled: true, thinking: 'off' }, 'craft')] : null, judge, rubric: JUDGE_SYSTEM, creative: [CREATIVE_MERITS, CREATIVE_DEFECTS], checks: CHECK_WEIGHTS, pair: pairPrompt({ prompt: '', answer: '' }, { prompt: '', answer: '' }) });
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 /** Priorities is half how well each plan serves its situation, half whether the plans moved the right way between situations. */
@@ -470,6 +485,28 @@ export function summarise(result: ModelResult): void {
   result.ms = result.probes.reduce((s, p) => s + p.ms, 0);
 }
 
+/**
+ * The same answers and judge replies, read again by the current parser and scored again: a fix to how
+ * verdicts are read reaches saved results without asking a judge twice. Page checks and pairs are kept,
+ * and a probe that was not scored stays as it was.
+ */
+export function reparse(found: Interview, bank: Bank): Interview {
+  const now = new Date().toISOString();
+  const result: Interview = { ...structuredClone(found), id: interviewId(), created: now, finished: now, source: found.id };
+  for (const m of result.models) {
+    for (const p of m.probes) {
+      const probe = bank.probes.find(x => x.id === p.probe), rubric = probe && bank.rubrics[probe.id];
+      if (p.status !== 'scored' || !p.verdict || !probe || !rubric) continue;
+      const { merits, defects } = itemsFor(probe, rubric);
+      const graded = blind({ a: p.part === 'craft' ? p.html ?? '' : p.answer }, ['a']).a!;
+      p.findings = [...(p.findings ?? []).filter(f => f.kind === 'check'), ...parseGrade(p.verdict, merits, defects, graded)];
+      p.score = probeScore(p.findings);
+    }
+    summarise(m);
+  }
+  return result;
+}
+
 function limiter(n: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -494,7 +531,7 @@ export type Deps = {
  */
 export async function runInterview(root: string, bank: Bank, models: ModelConfig[], options: InterviewOptions, deps: Deps, signal = new AbortController().signal): Promise<Interview> {
   const log = deps.log ?? (() => {});
-  const id = `${new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = interviewId();
   const dir = `interviews/${id}`;
   localDir(root, dir);
   const probes = bank.probes.filter(p => options.parts.includes(p.part) && (!options.probes || options.probes.includes(p.id)));
@@ -641,7 +678,17 @@ export async function interviewCommand(root: string, config: { models: ModelConf
       { ask: replay, judge: judgeAsk(judge, found.options.timeout * 1000, scratch), judgeName: `${judge.provider}/${judge.model}`, servedFor: model => found.models.find(m => m.model === model.id)?.served, inspect: chrome ? (html, out) => inspectPage(html, out, { chrome }) : undefined, log: line => console.log(clean(line)) });
     console.log(`\n${clean(interviewReport(result))}\n\nRegraded ${found.id}; saved interviews/${result.id}/interview.json`); return;
   }
-  if (action) throw new Error('Usage: npm run interview -- [list | report [ID] | regrade ID] [--mode bare|harness] [--models ID[=LEVEL],...] [--parts ...] [--probes ...] [--judge provider/model] [--repeat N] [--parallel N]');
+  if (action === 'reparse') {
+    const found = listInterviews(root).find(i => i.id === id);
+    if (!found) throw new Error('Usage: npm run interview -- reparse ID');
+    const bank = await loadBank(root);
+    if (found.bank !== bank.hash) throw new Error('The question bank changed since that interview; its answers belong to the old questions');
+    const result = reparse(found, bank);
+    localDir(root, `interviews/${result.id}`);
+    atomicJson(root, `interviews/${result.id}/interview.json`, result);
+    console.log(`${clean(interviewReport(result))}\n\nRead the judge's replies to ${found.id} again; saved interviews/${result.id}/interview.json`); return;
+  }
+  if (action) throw new Error('Usage: npm run interview -- [list | report [ID] | regrade ID | reparse ID] [--mode bare|harness] [--models ID[=LEVEL],...] [--parts ...] [--probes ...] [--judge provider/model] [--repeat N] [--parallel N]');
   const bank = await loadBank(root);
   const options: InterviewOptions = {
     ...DEFAULT_INTERVIEW,
