@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { activeRunId, readRun } from '../runner.ts';
-import type { LiveEvent, ModelConfig, Run } from '../types.ts';
+import { activeRuns, readRun } from '../runner.ts';
+import type { LiveEvent, ModelConfig, Run, RunOptions } from '../types.ts';
 
 /** One piece of a try's conversation. `result` is unset while the tool is still running. */
 export type Block = { kind: 'think' | 'say'; text: string } | { kind: 'tool'; name: string; args: string; result?: { ok: boolean; text: string } };
@@ -70,47 +70,73 @@ export class Tail {
   }
 }
 
-/** A try in progress: its folder name is its trial id, and it has no result in run.json yet. */
-export type Open = { id: string; model: ModelConfig; task: Run['tasks'][number]; since: number; tail: Tail };
+/** A try in progress: its folder name is its trial id, and it has no result in run.json yet. Its limits are its own run's. */
+export type Open = { id: string; model: ModelConfig; task: Run['tasks'][number]; options: RunOptions; since: number; tail: Tail };
+
+/** One run being followed: its manifest, read again only when the file changes, and its tries in progress. */
+type Followed = { id: string; run?: Run; stamp: string; open: Open[] };
 
 /**
- * The run in progress, read from disk wherever it was started — this TUI, the CLI or another
+ * Several runs at once read as one: models and tries side by side, plans and slots added up. Runs
+ * never share a model (see claim in runner.ts), so their model ids and plans do not collide.
+ */
+function merged(runs: Run[]): Run | undefined {
+  if (runs.length < 2) return runs[0];
+  const tasks = runs.flatMap(r => r.tasks).filter((t, i, all) => all.findIndex(x => x.id === t.id) === i);
+  const plans = runs.map(r => r.plan);
+  return { ...runs[0]!, tasks, models: runs.flatMap(r => r.models), trials: runs.flatMap(r => r.trials), planned: runs.reduce((n, r) => n + r.planned, 0),
+    plan: plans.every(Boolean) ? Object.assign({}, ...plans) : undefined, options: { ...runs[0]!.options, parallel: runs.reduce((n, r) => n + (r.options.parallel ?? 1), 0) } };
+}
+
+/**
+ * Every run in progress, read from disk wherever it was started — this TUI, the CLI or another
  * terminal — so every run shows the same screen. Polled often, so each look costs a few stats
  * unless something changed.
  */
 export class LiveWatch {
+  /** The runs followed, joined; changes whenever one starts or ends. */
   id?: string;
+  ids: string[] = [];
   run?: Run;
   open: Open[] = [];
+  private runs: Followed[] = [];
   private lockAt = 0;
   private listAt = 0;
-  private stamp = '';
   /** The app itself, not its root: the root is read on every look, as the app may move it. */
   private app: { root: string };
   constructor(app: { root: string }) { this.app = app; }
-  /** Whether anything on screen changed. `force` reads the lock now instead of within a second. */
+  /** Whether anything on screen changed. `force` reads the locks now instead of within a second. */
   poll(force = false, now = Date.now()): boolean {
     const root = this.app.root;
     let changed = false;
     if (force || now - this.lockAt >= 1000) {
       this.lockAt = now;
-      const id = activeRunId(root);
-      if (id !== this.id) { this.id = id; this.run = undefined; this.open = []; this.stamp = ''; changed = true; }
+      const ids = [...activeRuns(root).keys()].sort();
+      if (ids.join(' ') !== this.ids.join(' ')) {
+        this.runs = ids.map(id => this.runs.find(f => f.id === id) ?? { id, stamp: '', open: [] });
+        this.ids = ids; this.id = ids.join(' ') || undefined; this.listAt = 0; changed = true;
+      }
     }
-    if (!this.id) return changed;
-    const dir = join(root, 'runs', this.id);
+    const list = force || now - this.listAt >= 500;
+    if (list) this.listAt = now;
+    for (const f of this.runs) if (this.follow(root, f, list, now)) changed = true;
+    if (changed) { this.run = merged(this.runs.flatMap(f => f.run ?? [])); this.open = this.runs.flatMap(f => f.open); }
+    return changed;
+  }
+  private follow(root: string, f: Followed, list: boolean, now: number): boolean {
+    let changed = false;
+    const dir = join(root, 'runs', f.id);
     try {
       const stat = statSync(join(dir, 'run.json')), stamp = `${stat.mtimeMs}:${stat.size}`;
       // The runner rewrites run.json after every try; a half-written one is read again next time.
-      if (stamp !== this.stamp) { this.run = readRun(root, this.id, this.id); this.stamp = stamp; changed = true; this.listAt = 0; }
+      if (stamp !== f.stamp) { f.run = readRun(root, f.id, new Set([f.id])); f.stamp = stamp; changed = true; list = true; }
     } catch { /* Not written yet, or caught mid-write. */ }
-    const run = this.run;
+    const run = f.run;
     if (!run) return changed;
-    if (now - this.listAt >= 500) {
-      this.listAt = now;
+    if (list) {
       const done = new Set(run.trials.map(t => t.id));
-      for (const gone of this.open.filter(o => done.has(o.id))) gone.tail.read();
-      const kept = this.open.filter(o => !done.has(o.id)), known = new Set(kept.map(o => o.id));
+      for (const gone of f.open.filter(o => done.has(o.id))) gone.tail.read();
+      const kept = f.open.filter(o => !done.has(o.id)), known = new Set(kept.map(o => o.id));
       let names: string[] = [];
       try { names = readdirSync(join(dir, 'trials')).sort(); } catch { /* No try has started. */ }
       for (const name of names.filter(n => !done.has(n) && !known.has(n))) {
@@ -119,12 +145,12 @@ export class LiveWatch {
         if (!model || !task) continue;
         let since = now;
         try { since = statSync(join(dir, 'trials', name)).birthtimeMs || since; } catch { /* Just made. */ }
-        kept.push({ id: name, model, task, since, tail: new Tail(join(dir, 'trials', name)) });
+        kept.push({ id: name, model, task, options: run.options, since, tail: new Tail(join(dir, 'trials', name)) });
       }
-      if (kept.length !== this.open.length || kept.some((o, i) => o !== this.open[i])) changed = true;
-      this.open = kept;
+      if (kept.length !== f.open.length || kept.some((o, i) => o !== f.open[i])) changed = true;
+      f.open = kept;
     }
-    for (const o of this.open) if (o.tail.read()) changed = true;
+    for (const o of f.open) if (o.tail.read()) changed = true;
     return changed;
   }
 }

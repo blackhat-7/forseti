@@ -21,26 +21,70 @@ export function terminalReport(markdown: string): string {
     return [cells[0], ...cells.slice(1).map((cell, i) => `  ${headers[i + 1]}: ${cell}`), ''];
   }).join('\n');
 }
-// Kanagawa Dragon: one dark base, one accent for anything interactive, and colour only where it
-// carries meaning. The variable names are the roles; the comments are the palette's own names.
+// Kanagawa Dragon: one warm near-black base, one blue-grey accent for anything interactive, and
+// colour only where it carries meaning. Keys are the roles; comments are the palette's own names.
+export type RGB = readonly [number, number, number];
+export const PALETTE = {
+  base: [24, 22, 22] /* dragonBlack3 */, text: [197, 201, 197] /* dragonWhite */, band: [40, 39, 39] /* dragonBlack4 */,
+  border: [98, 94, 90] /* dragonBlack6 */, track: [40, 39, 39] /* dragonBlack4 */,
+  accent: [139, 164, 176] /* dragonBlue2 */, cyan: [137, 146, 167] /* dragonViolet */, teal: [142, 164, 162] /* dragonAqua */,
+  green: [135, 169, 135] /* dragonGreen2 */, amber: [196, 178, 138] /* dragonYellow */, rose: [196, 116, 110] /* dragonRed */,
+  muted: [166, 166, 156] /* dragonGray */, faint: [115, 124, 115] /* dragonAsh */, gold: [230, 195, 132] /* carpYellow */,
+} as const satisfies Record<string, RGB>;
 export const ink = (r: number, g: number, b: number) => (s: string) => `\x1b[38;2;${r};${g};${b}m${s}\x1b[39m`;
-const BASE_BG = '\x1b[48;2;24;22;22m'; // dragonBlack3
-export const BACKDROP = `${BASE_BG}\x1b[38;2;197;201;197m`; // dragonBlack3 on dragonWhite
+const fg = (c: RGB) => `\x1b[38;2;${c[0]};${c[1]};${c[2]}m`;
+const bgOf = (c: RGB) => `\x1b[48;2;${c[0]};${c[1]};${c[2]}m`;
+const BASE_BG = bgOf(PALETTE.base);
+export const BACKDROP = `${BASE_BG}${fg(PALETTE.text)}`;
 // A selected row's band, one step lighter than the backdrop; UNBAND returns to it so the band
 // never bleeds past the row it marks.
-export const BAND = '\x1b[48;2;40;39;39m';
+export const BAND = bgOf(PALETTE.band);
 export const UNBAND = BASE_BG;
-export const accent = ink(139, 164, 176); // dragonBlue2
-export const teal = ink(142, 164, 162); // dragonAqua
-export const green = ink(135, 169, 135); // dragonGreen2
-export const amber = ink(196, 178, 138); // dragonYellow
-export const rose = ink(196, 116, 110); // dragonRed
-export const muted = ink(166, 166, 156); // dragonGray
-export const faint = ink(115, 124, 115); // dragonAsh
-// One colour per model on the comparison chart, so a model reads as the same bar in every group.
-export const SERIES = [accent, ink(137, 146, 167) /* dragonViolet */, green, ink(182, 146, 123) /* dragonOrange */, teal, rose];
+export const accent = ink(...PALETTE.accent);
+export const cyan = ink(...PALETTE.cyan);
+export const teal = ink(...PALETTE.teal);
+export const green = ink(...PALETTE.green);
+export const amber = ink(...PALETTE.amber);
+export const rose = ink(...PALETTE.rose);
+export const muted = ink(...PALETTE.muted);
+export const faint = ink(...PALETTE.faint);
+export const gold = ink(...PALETTE.gold);
+/** Card frames: quieter than any text, so the frame groups without competing. */
+export const edge = ink(...PALETTE.border);
+/** One colour per model on the comparison chart, so a model reads as the same bar in every group. */
+export const SERIES_RGB: RGB[] = [PALETTE.accent, [182, 146, 123] /* dragonOrange */, PALETTE.green, PALETTE.cyan, PALETTE.amber, [162, 146, 163] /* dragonPink */];
+export const SERIES = SERIES_RGB.map(c => ink(...c));
+const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map(i => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as unknown as RGB;
+/** Each character a step between two colours: the brand mark and the header rule. */
+export function gradient(text: string, from: RGB, to: RGB): string {
+  const chars = [...text], n = Math.max(1, chars.length - 1);
+  return chars.map((c, i) => (c === ' ' ? c : fg(mix(from, to, i / n)) + c)).join('') + '\x1b[39m';
+}
+const EIGHTHS = '▏▎▍▌▋▊▉';
+/**
+ * A smooth bar on a dark track: brighter towards the right of the full width, so a longer bar also
+ * ends brighter, with eighth-blocks for sub-cell precision. `extra` is a second, grey segment after
+ * the fill (partial credit). Glyphs stay block characters so the bar reads the same as plain text.
+ */
+export function meter(rate: number, width: number, color: RGB, extra = 0, dim = false): string {
+  if (width <= 0) return '';
+  const cells = Math.max(0, Math.min(1, rate)) * width, full = Math.floor(cells);
+  let eighth = Math.round((cells - full) * 8);
+  const whole = eighth === 8 ? full + 1 : full;
+  if (eighth === 8) eighth = 0;
+  const rest = Math.max(whole + (eighth ? 1 : 0), Math.min(width, Math.round(Math.max(0, Math.min(1, extra)) * width)));
+  const shade = (i: number) => (dim ? PALETTE.faint : mix(mix(color, PALETTE.base, 0.45), color, width > 1 ? i / (width - 1) : 1));
+  let out = '';
+  for (let i = 0; i < whole; i++) out += fg(shade(i)) + '█';
+  if (eighth && whole < width) out += bgOf(PALETTE.track) + fg(shade(whole)) + EIGHTHS[eighth - 1] + BASE_BG;
+  const used = whole + (eighth && whole < width ? 1 : 0);
+  out += fg([87, 84, 80]) + '█'.repeat(Math.max(0, rest - used));
+  out += fg(PALETTE.track) + '█'.repeat(Math.max(0, width - Math.max(used, rest)));
+  return `${out}\x1b[39m`;
+}
 export const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
 export const theme = { selectedPrefix: accent, selectedText: accent, description: muted, scrollInfo: faint, noMatch: amber };
+export const italic = (s: string) => `\x1b[3m${s}\x1b[23m`;
 export const tabs = ['Home', 'Live', 'Models', 'Tests', 'Runs', 'Settings'];
 /** Plain names for what a test is graded on; the dimension ids are rubric vocabulary. */
 export const GRADED_ON: Record<Task['dimensions'][number], string> = { correctness: 'correct answer', instructions: 'output format', tools: 'tool use', design: 'code design', hygiene: 'safe-code gate' };
@@ -60,7 +104,8 @@ export const runWhen = (id: string) => (/^\d{4}-\d{2}-\d{2}T/.test(id) ? `${id.s
 /** "Claude sonnet · via Claude Code / 14-31-08" is provenance; a column needs "Claude sonnet". */
 export const nick = (label: string) => modelLabel(plain(label).split(' / ')[0]!.split(' · ')[0]!.trim());
 /** A task's difficulty as one coloured word, so a hard try is told apart from an easy one at a glance. */
-export const tierTag = (tier?: Tier) => (tier ? ({ basic: teal, standard: amber, hard: rose } as const)[tier](tier) : '');
+export const TIER_INK = { basic: teal, standard: amber, hard: rose } as const;
+export const tierTag = (tier?: Tier) => (tier ? TIER_INK[tier](tier) : '');
 /** "under a minute", "46 min", "1 h 20 min": an estimate, so no false precision. */
 export function remaining(ms: number): string {
   const m = Math.round(ms / 60_000);
@@ -68,18 +113,21 @@ export function remaining(ms: number): string {
 }
 /** Marks a line as the start of a card: its title and right-hand note follow. Never printed. */
 export const CARD = '\u0000card\u0000';
-export const pill = (s: string) => `\x1b[48;2;139;164;176m\x1b[38;2;24;22;22m\x1b[1m${s}\x1b[22m\x1b[39m\x1b[49m`;
+/** Closes the open card early, so lines after it (tiles, side-by-side cards) pass through as drawn. */
+export const END = '\u0000end\u0000';
+export const pill = (s: string) => `${bgOf(PALETTE.accent)}${fg(PALETTE.base)}\x1b[1m${s}\x1b[22m\x1b[39m${BASE_BG}`;
 /** A filled background chip: a state (PASS, SCORED, NOT RUN) or a dialog's y/n choice, never a tab. */
-const bg = (r: number, g: number, b: number) => `\x1b[48;2;${r};${g};${b}m`;
-export const CHIP_GREEN = bg(135, 169, 135), CHIP_AMBER = bg(196, 178, 138), CHIP_ROSE = bg(196, 116, 110), CHIP_MUTED = bg(56, 54, 54);
-export const chip = (color: string, s: string) => `${color}\x1b[38;2;24;22;22m\x1b[1m ${s} \x1b[22m\x1b[39m${UNBAND}`;
-/** A full-width faint rule: the header's third row and the footer's first, so both frame the same way. */
-export const hairline = (width: number) => faint('─'.repeat(Math.max(0, width)));
+export const CHIP_GREEN = bgOf(PALETTE.green), CHIP_AMBER = bgOf(PALETTE.amber), CHIP_ROSE = bgOf(PALETTE.rose), CHIP_MUTED = bgOf(PALETTE.band), CHIP_ACCENT = bgOf(PALETTE.accent);
+export const chip = (color: string, s: string) => `${color}${color === CHIP_MUTED ? fg(PALETTE.text) : fg(PALETTE.base)}\x1b[1m ${s} \x1b[22m\x1b[39m${UNBAND}`;
+/** The footer's rule. */
+export const hairline = (width: number) => edge('─'.repeat(Math.max(0, width)));
+/** The header's rule: the accent fading into the frame colour, the one decorative touch on screen. */
+export const glowline = (width: number) => gradient('─'.repeat(Math.max(0, width)), PALETTE.accent, PALETTE.border);
 /** A status line reads as a toast: green settled, amber in progress or asking, rose gone wrong. */
 export function toast(text: string): string {
-  if (/^error:|failed|no answer from|run stopped:|^local server: /i.test(text)) return rose(text);
-  if (/cancel|interrupted|already ended|refreshing|listing|starting run|press esc|not started|no prompt is sent/i.test(text)) return amber(text);
-  return green(text);
+  if (/^error:|failed|no answer from|run stopped:|^local server: /i.test(text)) return `${rose('✗')} ${rose(text)}`;
+  if (/cancel|interrupted|already ended|refreshing|listing|starting run|press esc|not started|no prompt is sent/i.test(text)) return `${amber('◌')} ${amber(text)}`;
+  return `${green('✓')} ${green(text)}`;
 }
 /**
  * Draws a rounded card around each section a heading opened, trimming blank lines at its edges
@@ -92,7 +140,6 @@ export function toast(text: string): string {
 export function cards(lines: string[], outer: number, boxed = true, where: number[] = []): string[] {
   const out: string[] = [];
   let open: { title: string; right: string; body: [string, number][] } | undefined;
-  const edge = (s: string) => faint(s);
   const flush = () => {
     if (!open) return;
     const body = open.body.slice(open.body.findIndex(([l]) => width_(l) > 0));
@@ -115,6 +162,7 @@ export function cards(lines: string[], outer: number, boxed = true, where: numbe
     open = undefined;
   };
   for (const [i, line] of lines.entries()) {
+    if (line === END) { flush(); continue; }
     if (line.startsWith(CARD)) { flush(); const [title = '', right = ''] = line.slice(CARD.length).split('\u0000'); open = { title, right, body: [] }; }
     else if (open) open.body.push([line, i]);
     else { where[i] = out.length; out.push(line); }
@@ -122,9 +170,26 @@ export function cards(lines: string[], outer: number, boxed = true, where: numbe
   flush();
   return out;
 }
+/**
+ * Cards side by side, each given as card lines (a CARD heading, then its body), sharing `outer`
+ * evenly with one column between them. Shorter cards are padded with blank lines below.
+ */
+export function besides(blocks: string[][], outer: number, boxed = true): string[] {
+  if (!boxed) return blocks.flatMap((b, i) => [...(i ? [''] : []), ...cards(b, outer, false)]);
+  const n = blocks.length, w = Math.floor((outer - (n - 1)) / n);
+  const drawn = blocks.map(b => cards(b, w));
+  const tall = Math.max(...drawn.map(d => d.length));
+  // Boxed cards grow to the tallest one, so a row of tiles has one bottom edge.
+  const even = drawn.map((d, k) => {
+    if (d.length === tall) return d;
+    const body = d.slice(0, -1), filler = `${edge('│')}${' '.repeat(Math.max(0, w - 2))}${edge('│')}`;
+    return [...body, ...Array.from({ length: tall - d.length }, () => filler), d.at(-1)!];
+  });
+  return Array.from({ length: tall }, (_, i) => even.map(d => padTo(d[i] ?? '', w + 1)).join('').trimEnd());
+}
 /** "r run   P at once" → each key in the accent, its meaning faint, so the eye finds keys first. */
 export function keyHints(text: string, width: number): string {
-  const items = text.split(/ {3,}/).filter(Boolean).map(item => { const [key = '', ...rest] = item.split(/ (?=[a-z(])/); return rest.length ? `${accent(key)} ${faint(rest.join(' '))}` : faint(key); });
+  const items = text.split(/ {3,}/).filter(Boolean).map(item => { const [key = '', ...rest] = item.split(/ (?=[a-z(])/); return rest.length ? `${bold(accent(key))} ${muted(rest.join(' '))}` : faint(key); });
   let out = '';
   for (const item of items) { const next = out ? `${out}   ${item}` : item; if (width_(next) > width) break; out = next; }
   return out;
@@ -192,7 +257,7 @@ export function twoColumn(left: string[], right: string[], inner: number, leftWi
   return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => {
     // A faint rule between the list and its details keeps two columns from reading as one.
     const cell = truncateToWidth(left[i] ?? '', leftWidth - 3);
-    return `${cell}${' '.repeat(Math.max(1, leftWidth - 2 - width_(cell)))}${faint('│')} ${right[i] ?? ''}`;
+    return `${cell}${' '.repeat(Math.max(1, leftWidth - 2 - width_(cell)))}${edge('│')} ${right[i] ?? ''}`;
   });
 }
 /**

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { Dashboard } from '../src/tui.ts';
 import { DEFAULT_JUDGE } from '../src/config.ts';
-import { Tail, Transcript } from '../src/ui/live.ts';
+import { LiveWatch, Tail, Transcript } from '../src/ui/live.ts';
 import { conversation } from '../src/ui/running.ts';
 import type { LiveEvent, ModelConfig } from '../src/types.ts';
 
@@ -21,8 +21,8 @@ function liveRun(events: LiveEvent[][], onRefresh = () => {}) {
   const root = mkdtempSync(join(ROOT, 'run-'));
   const models: ModelConfig[] = events.map((_, i) => ({ id: `m${i + 1}`, label: `Model ${i + 1} · local`, provider: 'local', model: 'x', auth: 'none', enabled: true, thinking: 'off' }));
   const auth = { mode: 'local server', billing: 'local' as const, ready: true, note: '' };
-  mkdirSync(join(root, '.state'), { recursive: true });
-  writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+  mkdirSync(join(root, '.state', 'locks'), { recursive: true });
+  writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
   mkdirSync(join(root, 'runs', 'live', 'trials'), { recursive: true });
   writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({
     schema: 1, id: 'live', created: new Date().toISOString(), status: 'running', suite: 's', suiteHash: 'a', harnessHash: 'b', environment: {}, judge: null,
@@ -206,4 +206,25 @@ test('a finished try reloads the leaderboard without waiting for the run to end'
   assert.equal(refreshes, before + 1, 'one reload for the new try');
   ui.watch();
   assert.equal(refreshes, before + 1, 'nothing new, no reload');
+});
+
+test('two runs going at once show as one: both runs\' models, tries and plans', () => {
+  const { root } = liveRun(panes(2));
+  // A second run, started in another terminal, with its own model and its own limits.
+  const run = JSON.parse(readFileSync(join(root, 'runs', 'live', 'run.json'), 'utf8'));
+  const model = { ...run.models[0], id: 'm9', label: 'Model 9 · local' };
+  mkdirSync(join(root, 'runs', 'other', 'trials', '0001-m9-one', 'public'), { recursive: true });
+  writeFileSync(join(root, 'runs', 'other', 'run.json'), JSON.stringify({ ...run, id: 'other', models: [model], planned: 3, options: { ...run.options, maxTurns: 99, parallel: 2 } }));
+  writeFileSync(join(root, 'runs', 'other', 'trials', '0001-m9-one', 'live.jsonl'), line({ k: 'turn' }));
+  writeFileSync(join(root, '.state', 'locks', 'm9.lock'), JSON.stringify({ pid: process.pid, runId: 'other' }));
+  const watch = new LiveWatch({ root });
+  watch.poll(true);
+  assert.deepEqual(watch.ids, ['live', 'other']);
+  assert.deepEqual(watch.run!.models.map(m => m.id), ['m1', 'm2', 'm9']);
+  assert.equal(watch.run!.planned, 11);
+  assert.equal(watch.run!.options.parallel, 6, 'slots add up');
+  assert.deepEqual(watch.open.map(o => [o.id, o.options.maxTurns]), [['0001-m1-one', 12], ['0002-m2-one', 12], ['0001-m9-one', 99]], 'each try keeps its own run\'s limits');
+  rmSync(join(root, '.state', 'locks', 'm9.lock'));
+  watch.poll(true);
+  assert.deepEqual(watch.run!.models.map(m => m.id), ['m1', 'm2'], 'a run that ends drops out');
 });

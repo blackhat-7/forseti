@@ -1,16 +1,13 @@
 import { matchesKey, truncateToWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { FINISHED, STALL } from '../report.ts';
 import type { Run, Trial } from '../types.ts';
-import { BACKDROP, CARD, accent, amber, bold, cards, duration, faint, green, muted, nick, padTo, plain, remaining, rose, terminalText, tierTag, width_ } from './kit.ts';
+import { CARD, PALETTE, accent, amber, bold, cards, duration, edge, faint, green, italic, meter, muted, nick, padTo, plain, remaining, rose, terminalText, tierTag, width_ } from './kit.ts';
 import { runLine } from './board.ts';
 import type { Block, LiveWatch, Open, Transcript } from './live.ts';
 
 /** The narrowest a stream pane gets before the grid drops a column: below it, prose wraps every few words. */
 const PANE = 44;
-const italic = (s: string) => `\x1b[3m${s}\x1b[23m`;
 const cut = (s: string, w: number) => truncateToWidth(s, w, '…');
-/** dragonBlack5 behind the unfilled part of a bar, so a partial cell reads as part of one smooth bar. */
-const TRACK = '\x1b[48;2;57;56;54m';
 
 /** Solved means every correctness check passed, the same rule the leaderboard scores by. */
 const solved = (t: Trial) => t.checks.some(c => c.dimension === 'correctness') && t.checks.filter(c => c.dimension === 'correctness').every(c => c.passed);
@@ -20,11 +17,7 @@ function clock(ms: number): string {
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`;
 }
 /** Eighth-block characters give the bar sub-cell precision, so a long run still visibly moves. */
-export function progressBar(share: number, w: number): string {
-  const cells = Math.max(0, Math.min(1, share)) * w, full = Math.floor(cells), eighth = Math.round((cells - full) * 8);
-  const part = eighth ? '▏▎▍▌▋▊▉█'[eighth - 1]! : '';
-  return accent('█'.repeat(full)) + TRACK + accent(part) + ' '.repeat(Math.max(0, w - full - (part ? 1 : 0))) + BACKDROP;
-}
+export const progressBar = (share: number, w: number) => meter(share, w, PALETTE.accent);
 /**
  * Time left, from each model's own pace. Local tries run one at a time, so their queue is the sum of
  * what is left; the rest share the other slots. One pace for all would let a fast cloud model's
@@ -53,8 +46,8 @@ function progress(run: Run | undefined, now: number): { share: number; note: str
 /** A limit as people say it: "15m", "30m", "90s". */
 const limit = (secs: number) => (secs % 60 ? `${secs}s` : `${secs / 60}m`);
 /** Where a try in progress stands against its own budget: turns used and time spent, each of its limit. */
-function budget(o: Open, run: Run | undefined, now: number): string {
-  const turns = Math.max(run?.options.maxTurns ?? 0, o.task.turns ?? 0), secs = Math.max(run?.options.timeout ?? 0, o.task.timeout ?? 0);
+function budget(o: Open, now: number): string {
+  const turns = Math.max(o.options.maxTurns, o.task.turns ?? 0), secs = Math.max(o.options.timeout, o.task.timeout ?? 0);
   return `turn ${o.tail.transcript.turns}${turns ? `/${turns}` : ''} · ${clock(now - o.since)}${secs ? ` of ${limit(secs)}` : ''}`;
 }
 function mark(trial: Trial): string {
@@ -155,19 +148,19 @@ export function conversation(t: Transcript, w: number, live: boolean, need = Inf
 
 /** A rounded box `w` wide and `h` tall with the title in its top border; the focused one is in the accent. */
 function box(title: string, right: string, body: string[], w: number, h: number, focused: boolean, bottom = '', tag = ''): string[] {
-  const edge = focused ? accent : faint;
+  const frame = focused ? accent : edge;
   // The try's age is what shows it is alive, so the title gives way to it.
   if (width_(right) + 16 > w) right = '';
   const lead = tag ? `${tag} ` : '';
   const t = cut(title, Math.max(1, w - 8 - width_(lead) - (right ? width_(right) + 2 : 0)));
   const fill = Math.max(0, w - 6 - width_(lead) - width_(t) - (right ? width_(right) + 2 : 0));
-  const out = [edge('╭─ ') + lead + (focused ? bold(accent(t)) : bold(t)) + ' ' + edge('─'.repeat(fill)) + (right ? ` ${muted(right)} ` : '') + edge('─╮')];
+  const out = [frame('╭─ ') + lead + (focused ? bold(accent(t)) : bold(t)) + ' ' + frame('─'.repeat(fill)) + (right ? ` ${muted(right)} ` : '') + frame('─╮')];
   for (let i = 0; i < h - 2; i++) {
     const line = cut(body[i] ?? '', w - 4);
-    out.push(`${edge('│')} ${line}${' '.repeat(Math.max(0, w - 4 - width_(line)))} ${edge('│')}`);
+    out.push(`${frame('│')} ${line}${' '.repeat(Math.max(0, w - 4 - width_(line)))} ${frame('│')}`);
   }
   const note = bottom && width_(bottom) + 6 <= w ? ` ${faint(bottom)} ` : '';
-  out.push(edge(`╰${'─'.repeat(Math.max(0, w - 3 - width_(note)))}`) + note + edge('─╯'));
+  out.push(frame(`╰${'─'.repeat(Math.max(0, w - 3 - width_(note)))}`) + note + frame('─╯'));
   return out;
 }
 
@@ -246,7 +239,7 @@ export class LiveView {
       // Too short for panes: one line per try, still with what it is doing right now.
       const nameW = Math.min(28, Math.max(...open.map(o => width_(nick(o.model.label)))) + 2), taskW = Math.min(34, Math.floor(width / 4));
       for (const o of open) {
-        const on = o.id === this.focus, right = faint(` ${budget(o, run, now)}`);
+        const on = o.id === this.focus, right = faint(` ${budget(o, now)}`);
         const left = `${on ? accent('▌') : ' '} ${bold(padTo(nick(o.model.label), nameW))}${padTo(tierTag(o.task.tier), 10)}${muted(padTo(plain(o.task.title), taskW))}`;
         const room = width - width_(left) - width_(right);
         const doing = room > 8 ? cut(conversation(o.tail.transcript, room - 1, true, 1)[0] ?? '', room - 1) : '';
@@ -288,7 +281,7 @@ export class LiveView {
   private title(o: Open): string { return `${nick(o.model.label)} · ${plain(o.task.title)}`; }
   private state(o: Open, now: number, run?: Run): string {
     const done = run?.trials.find(t => t.id === o.id);
-    return done ? `${mark(done)} finished` : budget(o, run, now);
+    return done ? `${mark(done)} finished` : budget(o, now);
   }
   private pane(o: Open, w: number, h: number, boxed: boolean, now: number, run?: Run): string[] {
     const on = o.id === this.focus, cw = boxed ? w - 4 : w, height = boxed ? h - 2 : h - 1;
@@ -319,7 +312,7 @@ export function homeCard(watch: LiveWatch, inner: number, stopping: boolean, now
     `${CARD}${stopping ? 'Stopping safely' : 'Running'}\u0000${note}`,
     progressBar(share, Math.max(8, inner)),
     ...watch.open.map(o => {
-      const right = budget(o, watch.run, now);
+      const right = budget(o, now);
       return `${bold(padTo(nick(o.model.label), nameW))}${padTo(tierTag(o.task.tier), 10)}${padTo(plain(o.task.title), Math.max(8, inner - nameW - 10 - width_(right) - 2))}  ${faint(right)}`;
     }),
     `${accent('2')} ${faint('live view')}`,

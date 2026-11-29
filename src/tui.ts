@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { harnessVersions } from './runner.ts';
+import { activeRuns, harnessVersions } from './runner.ts';
 import { join } from 'node:path';
 import {
   Input, SelectList, ProcessTerminal, TuiAltScreen, Text, ScrollView, VStack,
@@ -7,12 +7,12 @@ import {
   type Component, type Focusable, type TuiMouseEvent,
 } from '@earendil-works/pi-tui';
 import type { App, CatalogEntry } from './app.ts';
-import { comparisonReport, impactOf, LABEL, STALL, SKILL_NAME, TIER_NAME, bar, outcome, scorecards } from './report.ts';
+import { comparisonReport, impactOf, LABEL, STALL, SKILL_NAME, TIER_NAME, FINISHED, bar, outcome, ranking, scorecards, separated, taskCell, type ModelCard } from './report.ts';
 import { DEFAULT_OPTIONS } from './config.ts';
 import { LOCAL } from './local.ts';
 import type { AuthInfo, ModelConfig, Run, RunOptions, Task } from './types.ts';
 export { terminalText, terminalReport } from './ui/kit.ts';
-import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, accent, teal, green, amber, rose, muted, faint, bold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, TURNS, PARALLEL, dot, CARD, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table } from './ui/kit.ts';
+import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, PALETTE, accent, teal, green, amber, rose, muted, faint, bold, gold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, TURNS, PARALLEL, dot, CARD, END, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, glowline, gradient, besides, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table, nick, runWhen, statusInk, tierTag, TIER_INK, meter } from './ui/kit.ts';
 import { comparisonPage, runLine } from './ui/board.ts';
 import { LiveWatch } from './ui/live.ts';
 import { LiveView, homeCard } from './ui/running.ts';
@@ -67,6 +67,7 @@ export class Dashboard implements Component, Focusable {
   /** `comparisonPage` re-ranks and re-formats every model on every call; a live run repaints up to
    * 10x/s, so Home's mini chart is worth remembering until the board it was built from moves on. */
   private boardCache?: { key: string; lines: string[] };
+  private cardsCache?: { key: string; cards: ModelCard[] };
 
   /** Supplied by launchTui so panels fill the real window instead of a fixed 12 rows. */
   private rows: () => number;
@@ -250,6 +251,45 @@ export class Dashboard implements Component, Focusable {
     if (this.boardCache?.key !== key) this.boardCache = { key, lines: comparisonPage([board], width, false, true) };
     return this.boardCache.lines;
   }
+  /**
+   * Home's first row: who leads, whether the lead is real, how much evidence is behind it, and the
+   * latest run. Four small cards on a wide terminal, two by two on a medium one, one line each when
+   * narrow. Every figure is the board's own, so a tile never claims more than the chart below it.
+   */
+  private glance(board: Run | null, outer: number, boxed: boolean): string[] {
+    const tiles: { title: string; value: string; note: string }[] = [];
+    const ranked = board ? ranking(scorecards([board]).cards).filter(r => !r.card.synthetic) : [];
+    const placed = ranked.filter((r): r is { card: ModelCard; rank: number } => r.rank !== null);
+    const first = placed.filter(r => r.rank === 1), best = placed[0], next = placed[1];
+    if (!best) tiles.push({ title: 'Leader', value: muted('No ranking yet'), note: board ? 'a model needs finished tries on half the tasks' : 'press r to start' });
+    else if (first.length > 1) tiles.push({ title: 'Leader', value: bold(`${first.length}-way tie`), note: first.map(r => nick(r.card.label)).join(' · ') });
+    else tiles.push({ title: 'Leader', value: `${gold('★')} ${bold(nick(best.card.label))}`, note: `${pct(best.card.score)} of tasks solved` });
+    const gap = best && next ? separated(best.card, next.card) : null;
+    tiles.push(gap
+      ? { title: 'Lead', value: gap.clear ? green(bold(`+${Math.round(gap.gap * 100)} pts`)) : muted(`${Math.round(gap.gap * 100)} pts`), note: `${gap.clear ? 'clear over' : 'within noise of'} ${nick(next!.card.label)}` }
+      : { title: 'Lead', value: muted('—'), note: 'needs two ranked models' });
+    const done = board?.trials.filter(t => FINISHED.includes(t.status)).length ?? 0;
+    tiles.push({ title: 'Evidence', value: bold(`${done} ${done === 1 ? 'try' : 'tries'}`), note: board ? `${count(board.tasks.length, 'task')} · ${count(ranked.length, 'model')}` : 'nothing on record' });
+    const live = this.live, last = this.app.runs[0];
+    if (live) tiles.push({ title: 'Live', value: green(bold(`${live.trials.length} of ${live.planned}`)), note: `${live.planned ? Math.round((live.trials.length / live.planned) * 100) : 0}% · ${count(this.watcher.open.length, 'try')} going` });
+    else if (last) {
+      const scores = scorecards([last]).cards.map(c => `${nick(c.label)} ${pct(c.score)}`).join(' · ');
+      tiles.push({ title: 'Last run', value: `${bold(runWhen(last.id))} ${statusInk(last.status)(last.status === 'completed' ? '✓' : plain(last.status))}`, note: scores });
+    } else tiles.push({ title: 'Last run', value: muted('none yet'), note: 'r reviews the next one' });
+    if (!boxed) return tiles.map(t => truncateToWidth(`${muted(t.title.padEnd(10))}${t.value}  ${faint(plain(t.note))}`, outer));
+    const perRow = outer >= 100 ? 4 : 2, room = Math.floor((outer - perRow + 1) / perRow) - 4;
+    // A note gets two lines, so a model name is not cut where one line would do.
+    const card = (t: typeof tiles[number]) => [`${CARD}${t.title}\u0000`, t.value, ...wrapTextWithAnsi(plain(t.note), room).map((l, i, all) => (i === 1 && all.length > 2 ? `${l.replace(/[\s·]+$/, '')} …` : l)).slice(0, 2).map(faint)];
+    return Array.from({ length: Math.ceil(tiles.length / perRow) }, (_, r) => besides(tiles.slice(r * perRow, r * perRow + perRow).map(card), outer)).flat();
+  }
+  /** The board's model cards in rank order, memoised like the chart: Tests reads them on every row. */
+  private boardCards(): ModelCard[] {
+    const board = this.app.leaderboard();
+    if (!board) return [];
+    const key = `${board.created}:${board.trials.length}`;
+    if (this.cardsCache?.key !== key) this.cardsCache = { key, cards: ranking(scorecards([board]).cards).map(r => r.card) };
+    return this.cardsCache.cards;
+  }
   private runIds(): string[] {
     const ids = this.app.runs.filter(r => this.selectedRuns.has(r.id)).map(r => r.id);
     const current = this.app.runs[this.selection[RUNS]!];
@@ -345,9 +385,12 @@ export class Dashboard implements Component, Focusable {
       else if (data === 'y') {
         this.close();
         if (this.controller) this.controller.abort();
-        // A run started elsewhere stops the way it would on its own Ctrl+C: finished tries are kept.
-        else try { process.kill(JSON.parse(readFileSync(join(this.app.root, '.state/run.lock'), 'utf8')).pid, 'SIGINT'); }
-        catch { this.message = 'That run already ended.'; return; }
+        else {
+          // Runs started elsewhere stop the way they would on their own Ctrl+C: finished tries are kept.
+          const pids = activeRuns(this.app.root), live = this.watcher.ids.flatMap(id => pids.get(id) ?? []);
+          if (!live.length) { this.message = 'That run already ended.'; return; }
+          for (const pid of live) try { process.kill(pid, 'SIGINT'); } catch { /* Ended meanwhile. */ }
+        }
         this.message = 'Cancelling… keeping completed evidence.';
       }
     } else if (this.dialog === 'preflight') {
@@ -502,10 +545,13 @@ export class Dashboard implements Component, Focusable {
     // One line: the name, the tabs as pills with the active one filled, and the run's status.
     const busy = Boolean(this.controller || this.live);
     const pills = tabs.map((t, i) => (i === this.tab ? pill(` ${t} `) : muted(` ${t} `))).join(' ');
-    const status = width >= 72 ? (busy ? green('● ') + accent(summary) : faint(summary)) : '';
+    const brand = `${bold(gradient(BRAND, PALETTE.accent, PALETTE.cyan))}  ${pills}`;
+    // A live run gets a filled LIVE chip when there is room for it, else a green dot.
+    const live = `${chip(CHIP_GREEN, '● LIVE')} ${green(summary)}`;
+    const status = width < 72 ? '' : !busy ? faint(summary) : width_(brand) + width_(live) + 2 <= outer ? live : green(`● ${summary}`);
     row();
-    row(spreadAt(`${bold(accent(BRAND))}  ${pills}`, status, outer));
-    row(hairline(outer));
+    row(spreadAt(brand, status, outer));
+    row(glowline(outer));
 
     if (this.dialog) this.renderDialog(dialogInner, row, prose, head, () => lines.length);
     else if (this.tab === LIVE) {
@@ -518,9 +564,11 @@ export class Dashboard implements Component, Focusable {
       }
     } else if (this.tab === HOME) {
       const enabled = this.models();
-      if (busy) { row(); homeCard(this.watcher, inner, Boolean(this.controller?.signal.aborted), Date.now()).forEach(row); }
-      // The answer comes first: how the models compare, from every comparable try on record.
+      if (busy) { row(); homeCard(this.watcher, inner, Boolean(this.controller?.signal.aborted), Date.now()).forEach(row); row(END); }
+      // The answer comes first: who leads, by how much, on what evidence, then the chart behind it.
       const board = this.app.leaderboard();
+      row();
+      this.glance(board, outer, boxed).forEach(row);
       row();
       const version = harnessVersions(this.app.root).find(v => v.version === this.app.version);
       head(version ? `Leaderboard · harness v${version.version}` : 'Leaderboard', `${board ? 'L for the full page · ' : ''}V for older versions`);
@@ -529,15 +577,16 @@ export class Dashboard implements Component, Focusable {
       if (board) this.miniChart(board, inner).forEach(line => row(line));
       else prose('No finished tries yet. Press r to run the suite.', faint);
       row();
-      // What r would do, then what the last run showed, each its own card.
+      // What r would do: the shape in bold, the limits after it, then whose credential pays.
       head('Next run', 'r to review');
-      prose(`${count(enabled.length, 'model')} × ${count(this.enabledTasks().length, 'test')} × ${tries(this.options.repeat)} · ${this.options.lane} lane · ${this.options.timeout}s · ${this.options.maxTurns} turns · cache ${this.options.cache ? 'on' : 'off'} · ${this.app.config.parallel ?? 1} at once`, muted);
+      const shape = `${count(enabled.length, 'model')} × ${count(this.enabledTasks().length, 'test')} × ${tries(this.options.repeat)}`;
+      wrap(`${shape} · ${this.options.lane} lane · ${this.options.timeout}s · ${this.options.maxTurns} turns · cache ${this.options.cache ? 'on' : 'off'} · ${this.app.config.parallel ?? 1} at once`, Math.min(inner, MAX_TEXT))
+        .forEach(line => row(line.startsWith(shape) ? bold(shape) + muted(line.slice(shape.length)) : muted(line)));
       prose('Tries already on record under the same conditions are skipped.', faint);
       row(creditLine([
         ...enabled.map(m => ({ label: plain(m.label), auth: this.app.authFor(m) })),
         ...(this.app.config.judge.enabled ? [{ label: 'reviewer', auth: this.app.authFor({ ...this.app.config.judge, id: 'judge', label: 'judge', enabled: true }) }] : []),
       ]));
-      if (this.app.runs[0]) { head('Last run', '5 for every run'); row(runLine(this.app.runs[0])); }
       if (this.lastFailure) {
         row();
         row(rose('Last attempt produced no run'));
@@ -558,14 +607,23 @@ export class Dashboard implements Component, Focusable {
       row();
       head('Models', `${this.models().length} of ${models.length} enabled`);
       row();
-      twoColumn(this.listRows(models.map(m => `${dot(m.enabled)} ${plain(m.label)}`), lines.length), detail, inner, LIST_WIDTH).forEach(row);
+      // Who pays sits at the row's end, so a metered key or a missing login shows without selecting it.
+      const pays = (m: ModelConfig) => {
+        const a = this.app.authFor(m);
+        return !a.ready ? rose('no login') : a.billing === 'subscription' ? teal('plan') : a.billing === 'local' ? teal('local') : a.billing === 'control' ? faint('control') : amber(a.billing === 'metered' ? 'api key' : '?');
+      };
+      twoColumn(this.listRows(models.map(m => `${padTo(`${dot(m.enabled)} ${plain(m.label)}`, LIST_WIDTH - 13)}${pays(m)}`), lines.length), detail, inner, LIST_WIDTH).forEach(row);
     } else if (this.tab === TESTS) {
       const tasks = this.tasks();
       const task = tasks[this.selection[TESTS]!];
       row();
       head('Tests', `${this.enabledTasks().length} of ${tasks.length} enabled`);
       row();
-      twoColumn(this.listRows(tasks.map(t => `${dot(!this.app.config.disabledTests.includes(t.id))} ${plain(t.title)}`), lines.length),
+      // Each row ends with one square per model on the board, best model first: how this task went.
+      const board = this.boardCards().slice(0, 6), strip = board.length ? board.length + 1 : 0;
+      const square = (rate: number | null | undefined) => (rate === null || rate === undefined ? faint('·') : rateInk(rate)('■'));
+      const level = (t: Task) => (t.tier ? TIER_INK[t.tier](t.tier[0]!.toUpperCase()) : faint('·'));
+      twoColumn(this.listRows(tasks.map(t => `${dot(!this.app.config.disabledTests.includes(t.id))} ${level(t)} ${padTo(plain(t.title), LIST_WIDTH - 9 - strip)}${board.map(c => square(c.tasks.find(x => x.id === t.id)?.rate)).join('')}`), lines.length),
         task ? this.taskDetail(task, detailWidth, wrap) : [muted('No tests yet. Press a to create an exact-JSON test.')], inner, LIST_WIDTH).forEach(row);
     } else if (this.tab === SETTINGS) {
       const judge = this.app.config.judge;
@@ -620,7 +678,7 @@ export class Dashboard implements Component, Focusable {
         detail.push(...wrap(`${plain(run.created).slice(0, 16).replace('T', ' ')}   ${plain(run.status)} · ${run.trials.length} of ${run.planned} recorded · ${run.options.lane} lane · ${tries(run.options.repeat)} · cache ${run.options.cache ? 'on' : 'off'} · suite ${run.suiteHash.slice(0, 8)} · harness ${run.harnessHash.slice(0, 8)}`, inner, muted), '');
         const nameW = Math.max(8, Math.min(28, Math.max(...cards.map(c => width_(plain(c.label))))));
         detail.push(...table([['', LABEL.solved, 'graded'].map(muted), ...cards.map(c => [
-          plain(c.label), rateInk(c.score)(bar(c.score, 12)) + ' ' + bold(pct(c.score).padStart(4)),
+          plain(c.label), (c.score === null ? faint('·'.repeat(12)) : meter(c.score, 12, c.score === 1 ? PALETTE.green : c.score >= 0.5 ? PALETTE.amber : PALETTE.rose)) + ' ' + bold(pct(c.score).padStart(4)),
           faint(`${c.evaluated}/${c.planned}`) + (c.notRun ? rose(` ${c.notRun} not run`) : ''),
         ])], [nameW, 18, 18]));
         if (run.judge?.enabled) {
@@ -658,7 +716,9 @@ export class Dashboard implements Component, Focusable {
       : busy && (this.tab === HOME || this.tab === LIVE) ? `${accent('esc')} ${faint('cancel')}` : `${accent('?')} ${faint('keys')}   ${accent('esc · q')} ${faint('quit')}`;
     row(spreadAt(keyHints(this.keys(), Math.max(1, outer - width_(leave) - 3)), leave, outer));
     return { footerStart, lines: lines.map(line => {
-      const content = truncateToWidth(line, outer);
+      // Truncation ends a cut line with a full reset; the backdrop is restored after it so the rest
+      // of the row keeps the theme's background instead of the terminal's own.
+      const content = truncateToWidth(line, outer).replaceAll('\x1b[0m', `\x1b[0m${BACKDROP}`);
       const padded = `  ${content}${' '.repeat(Math.max(0, outer - visibleWidth(content)))}  `;
       return `${BACKDROP}${truncateToWidth(padded, width, '')}\x1b[0m`;
     }) };
@@ -675,11 +735,16 @@ export class Dashboard implements Component, Focusable {
   /** What a test measures, then enough of the prompt to recognise it. The whole prompt is on disk. */
   private taskDetail(task: Task, width: number, wrap: (text: string, w: number, paint?: (s: string) => string) => string[]): string[] {
     const brief = wrap(task.prompt, width, faint);
+    // How each model on the board did on this task, best model first, in the comparison's own cells.
+    const paint = { solved: green, partly: amber, unsolved: rose, none: faint };
+    const results = this.boardCards().flatMap(c => { const t = c.tasks.find(x => x.id === task.id); return t ? [{ name: nick(c.label), cell: taskCell(t) }] : []; });
+    const nameW = Math.min(26, Math.max(0, ...results.map(r => width_(r.name))) + 2);
     return [
-      muted(plain(`${task.id}${task.tier ? ` · ${TIER_NAME[task.tier]}` : ''} · ${task.tags.join(' · ')}`)),
+      `${task.tier ? `${tierTag(task.tier)}  ` : ''}${muted(plain(`${task.id} · ${task.tags.join(' · ')}`))}`,
       ...wrap(`Tests: ${(task.capabilities ?? []).map(c => SKILL_NAME[c]).join(' · ') || 'nothing declared'}`, width, faint),
       ...wrap(`Graded on: ${task.dimensions.map(d => GRADED_ON[d]).join(' · ')}`, width, faint), '',
       ...brief.slice(0, 8), ...(brief.length > 8 ? [faint('…')] : []),
+      ...(results.length ? ['', muted('On the board'), ...results.map(r => `${padTo(r.name, nameW)}${paint[r.cell.kind](r.cell.text)}`)] : []),
     ];
   }
   /**

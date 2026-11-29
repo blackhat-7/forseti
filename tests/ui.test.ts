@@ -859,8 +859,8 @@ test('the running screen shows progress, a tally per model and the finished trie
     checks: status === 'timeout' ? [] : [{ id: 'c', dimension: 'correctness' as const, passed, evidence: '' }, { id: 'd', dimension: 'correctness' as const, passed: true, evidence: '' }] });
   const trials = [tried('opus', 'one', 'passed', true), tried('haiku', 'two', 'failed', false), tried('haiku', 'three', 'timeout', false)];
   // The lock names the run in progress, exactly as the runner writes it.
-  mkdirSync(join(root, '.state'), { recursive: true });
-  writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+  mkdirSync(join(root, '.state', 'locks'), { recursive: true });
+  writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
   for (const [i] of trials.entries()) {
     mkdirSync(join(root, 'runs', 'live', 'trials'), { recursive: true });
     writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({ ...f.run, id: 'live', created: new Date(Date.now() - 180_000).toISOString(), status: 'running', models, tasks, planned: 4, trials: trials.slice(0, i + 1) }));
@@ -886,9 +886,9 @@ test('opening the TUI during a run does not repaint before the screen exists', (
   // constructor crashed startup whenever a run was in progress.
   const f = fixture();
   const root = mkdtempSync(join(process.cwd(), '.tmp/ui-open-'));
-  mkdirSync(join(root, '.state'), { recursive: true });
+  mkdirSync(join(root, '.state', 'locks'), { recursive: true });
   mkdirSync(join(root, 'runs', 'live', 'trials'), { recursive: true });
-  writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+  writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
   writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({ ...f.run, id: 'live', status: 'running', planned: 2, trials: [] }));
   let built = false;
   const ui = new Dashboard({ ...f.app, root }, () => { if (!built) throw new Error('repainted during construction'); }, () => {}, () => 40);
@@ -902,9 +902,9 @@ test('a run started from the CLI while the TUI sits on Home opens Live', async (
   const root = mkdtempSync(join(process.cwd(), '.tmp/ui-elsewhere-'));
   const ui = new Dashboard({ ...f.app, root }, () => {}, () => {}, () => 40);
   assert.match(flat(ui.render(80)), /Leaderboard/);
-  mkdirSync(join(root, '.state'), { recursive: true });
+  mkdirSync(join(root, '.state', 'locks'), { recursive: true });
   mkdirSync(join(root, 'runs', 'live', 'trials'), { recursive: true });
-  writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+  writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
   writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({ ...f.run, id: 'live', status: 'running', planned: 2, trials: [] }));
   // The lock is looked at about once a second, so give the timer that long.
   await new Promise(resolve => setTimeout(resolve, 1300));
@@ -920,9 +920,9 @@ test('a try in progress streams into its own pane; a run from before streaming f
   const tasks = [{ id: 'one', title: 'Task one', hash: 'one' }];
   const start = (who: ModelConfig, trial: string) => {
     rmSync(join(root, 'runs'), { recursive: true, force: true });
-    mkdirSync(join(root, '.state'), { recursive: true });
+    mkdirSync(join(root, '.state', 'locks'), { recursive: true });
     mkdirSync(join(root, 'runs', 'live', 'trials', trial, 'public'), { recursive: true });
-    writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+    writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
     writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({ ...f.run, id: 'live', status: 'running', models: [who], tasks, planned: 1, trials: [] }));
     return join(root, 'runs', 'live', 'trials', trial);
   };
@@ -955,8 +955,8 @@ test('tries running side by side each get a pane, or stack when the window is na
   const root = mkdtempSync(join(process.cwd(), '.tmp/ui-many-'));
   const a = { ...model, id: 'qa', label: 'Qwen A · local', provider: 'local' }, b = { ...model, id: 'qb', label: 'Qwen B · local', provider: 'local' };
   const tasks = [{ id: 'one', title: 'Task one', hash: 'one' }];
-  mkdirSync(join(root, '.state'), { recursive: true });
-  writeFileSync(join(root, '.state', 'run.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
+  mkdirSync(join(root, '.state', 'locks'), { recursive: true });
+  writeFileSync(join(root, '.state', 'locks', 'm1.lock'), JSON.stringify({ pid: process.pid, runId: 'live' }));
   mkdirSync(join(root, 'runs', 'live'), { recursive: true });
   writeFileSync(join(root, 'runs', 'live', 'run.json'), JSON.stringify({ ...f.run, id: 'live', status: 'running', models: [a, b], tasks, planned: 2, trials: [] }));
   for (const [who, said] of [['qa', 'Alpha is reading.'], ['qb', 'Beta is writing.']] as const) {
@@ -999,7 +999,8 @@ test('the home leaderboard stays inside the window however many models it holds'
     for (const width of [60, 80, 132, 200]) {
       const lines = comparisonPage([run], width, false, true);
       lines.forEach(l => assert.ok(visibleWidth(l) <= width, `${n} models at ${width}: a line is ${visibleWidth(l)} wide`));
-      if (width >= 132 && n <= 12) assert.ok(lines.some(l => /Hard · 3 tasks/.test(stripVTControlCharacters(l))), `${n} models at ${width}: the level charts show`);
+      // Home shows each level as a column beside the overall bar rather than as a chart of its own.
+      if (width >= 132 && n <= 12) assert.ok(lines.some(l => /Overall\s+basic\s+std\s+hard/.test(stripVTControlCharacters(l))), `${n} models at ${width}: the level columns show`);
     }
   }
 });

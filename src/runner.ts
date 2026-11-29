@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { arch, platform, release } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -124,11 +125,8 @@ export async function runBenchmark(root: string, config: Config, options: RunOpt
     if (['metered', 'unknown'].includes(auth.billing) && !options.allowMetered) throw new Error(`Reviewer ${judge.provider}/${judge.model}: ${auth.billing} billing. Review costs and rerun with --allow-metered to consent. No calls made.`);
     judgeCall = makeJudge(judge, options.timeout * 1000, localDir(root, '.state/judge'));
   }
-  localDir(root, '.state');
-  const lockPath = inside(root, '.state/run.lock');
-  let lock: number;
-  try { lock = openSync(lockPath, 'wx', 0o600); }
-  catch { throw new Error('Run lock exists. Another run may be active. If it crashed, inspect .state/run.lock and its PID before removing that local file.'); }
+  const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
+  const locks = claim(root, models, id);
   try {
     const pythonVersion = await checkSandbox(root);
     // A try graded by older rules is regraded, not rerun: its submission is still current.
@@ -157,8 +155,6 @@ export async function runBenchmark(root: string, config: Config, options: RunOpt
     const jobs = schedule(named, tasks, options.repeat, options.seed)
       .filter(j => j.model.provider === 'control' || j.repetition > (done.get(`${modelKey(draft, j.model)} ${conditionsKey(draft, j.task.id)}`) ?? 0));
     if (!jobs.length) throw new Error(`Nothing to run: every selected model already has ${options.repeat} finished tries of every selected task under these exact conditions. See the leaderboard, or pass --fresh to run them again.`);
-    const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
-    writeFileSync(lock, JSON.stringify({ pid: process.pid, runId: id }));
     const runDir = localDir(root, `runs/${id}`);
     const snapshot = localDir(runDir, 'suite');
     for (const [path, text] of Object.entries(contents)) put(snapshot, path, text);
@@ -178,8 +174,7 @@ export async function runBenchmark(root: string, config: Config, options: RunOpt
     const blockedModels = new Map<string, string>();
     const ctx = { runDir, snapshot, options, local: config.local.url, contexts, judge, judgeCall, signal,
       blocked: (job: Job) => blockedProviders.get(job.model.provider) ?? blockedModels.get(job.model.id) };
-    // A wrapped Claude Code model (claude-local) runs on the same local GPU.
-    await inParallel(jobs, options.parallel ?? 1, job => job.model.provider === LOCAL || !!job.model.command, async (job, i) => {
+    await inParallel(jobs, options.parallel ?? 1, job => onGpu(job.model), async (job, i) => {
       const notify = (phase: string) => onProgress({ completed: run.trials.length, total: jobs.length, task: job.task.title, model: job.model.label, phase, runId: id });
       const trial: Trial = await runTrial({ ...ctx, notify }, job, `${String(i + 1).padStart(4, '0')}-${job.model.id}-${job.task.id}`);
       if (['auth_error', 'rate_limited'].includes(trial.status)) blockedProviders.set(job.model.provider, `${trial.status} in ${trial.id}; no retries, account switching or paid fallback. ${trial.error}`);
@@ -193,26 +188,63 @@ export async function runBenchmark(root: string, config: Config, options: RunOpt
     atomicJson(runDir, 'run.json', run);
     return run;
   } finally {
-    // Releasing the lock must never discard a finished run. Every trial and the manifest are
+    // Releasing a lock must never discard a finished run. Every trial and the manifest are
     // already on disk by this point, so a lock that something else removed first is a tidiness
     // problem, not a reason to report the whole run as stopped.
-    try { closeSync(lock); } catch { /* Already closed. */ }
-    rmSync(lockPath, { force: true });
+    for (const path of locks) rmSync(path, { force: true });
   }
 }
-/** The run whose process is still alive. Anything else claiming to be running was interrupted. */
-export function activeRunId(root: string): string | undefined {
-  try {
-    const lock = JSON.parse(readFileSync(inside(root, '.state/run.lock'), 'utf8'));
-    process.kill(lock.pid, 0);
-    return lock.runId;
-  } catch { return undefined; }
+const LOCKS = '.state/locks';
+/** A wrapped Claude Code model (claude-local) runs on the same local GPU as a local model. */
+const onGpu = (m: ModelConfig) => m.provider === LOCAL || !!m.command;
+/**
+ * Runs may overlap when they share nothing: a run locks each of its models, so two runs never
+ * plan the same missing try, and the local GPU, so two runs never slow each other's local tries
+ * into their time limits. A lock is created exclusively, so two runs starting at once cannot both
+ * win it. A lock left by a crash stays until someone checks its PID, as before.
+ */
+function claim(root: string, models: ModelConfig[], runId: string): string[] {
+  const dir = localDir(root, LOCKS), held: string[] = [];
+  for (const name of [...models.map(m => m.id), ...(models.some(onGpu) ? ['local-gpu'] : [])]) {
+    const path = inside(dir, `${name}.lock`);
+    let fd: number;
+    try { fd = openSync(path, 'wx', 0o600); }
+    catch {
+      for (const p of held) rmSync(p, { force: true });
+      let holder: { pid?: number; runId?: string } = {};
+      try { holder = JSON.parse(readFileSync(path, 'utf8')); } catch { /* Unreadable: reported as stale below. */ }
+      let alive = false;
+      try { process.kill(holder.pid!, 0); alive = true; } catch { /* Not running. */ }
+      throw new Error(alive
+        ? `${name === 'local-gpu' ? 'The local GPU' : name} is in run ${holder.runId} (PID ${holder.pid}). Leave it out of this run, or wait for that one.`
+        : `Stale lock ${LOCKS}/${name}.lock (PID ${holder.pid ?? 'unknown'} is not running). If that run crashed, check the PID, then remove that local file.`);
+    }
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, runId }));
+    closeSync(fd);
+    held.push(path);
+  }
+  return held;
+}
+/** Each run whose process is still alive, by id, with its PID. Anything else claiming to be running was interrupted. */
+export function activeRuns(root: string): Map<string, number> {
+  const runs = new Map<string, number>();
+  let dir: string, names: string[];
+  // The TUI polls this; a workspace that just moved or vanished has no live runs.
+  try { dir = inside(root, LOCKS); names = readdirSync(dir); } catch { return runs; }
+  for (const file of names) {
+    try {
+      const { pid, runId } = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+      process.kill(pid, 0);
+      runs.set(runId, pid);
+    } catch { /* Stale, or caught mid-write. */ }
+  }
+  return runs;
 }
 /**
  * One manifest. The runner rewrites it after every trial, so reading it mid-run is how a live
  * run stays visible without re-parsing the whole history on each update.
  */
-export function readRun(root: string, id: string, active = activeRunId(root)): Run | undefined {
+export function readRun(root: string, id: string, active: { has(id: string): boolean } = activeRuns(root)): Run | undefined {
   const path = inside(root, `runs/${id}/run.json`);
   if (!existsSync(path)) return undefined;
   const run: Run = JSON.parse(readFileSync(path, 'utf8'));
@@ -222,7 +254,7 @@ export function readRun(root: string, id: string, active = activeRunId(root)): R
   for (const trial of run.trials) {
     for (const check of trial.checks) if ((check.dimension as string) === 'quality') check.dimension = 'hygiene';
   }
-  if (run.status === 'running' && run.id !== active) run.status = 'interrupted';
+  if (run.status === 'running' && !active.has(run.id)) run.status = 'interrupted';
   // A regrade replaces a try's checks by newer grading without rewriting what was recorded.
   try { const regraded = JSON.parse(readFileSync(inside(root, `runs/${id}/regrade.json`), 'utf8')) as Record<string, Partial<Trial>>; for (const trial of run.trials) Object.assign(trial, regraded[trial.id]); } catch { /* Never regraded. */ }
   // Claude Code's first log line names the model behind the alias; the try's log keeps it.
@@ -336,6 +368,6 @@ export async function regrade(root: string, config: Config): Promise<{ regraded:
 export function listRuns(root: string): Run[] {
   const base = inside(root, 'runs');
   if (!existsSync(base)) return [];
-  const active = activeRunId(root);
+  const active = activeRuns(root);
   return readdirSync(base).sort().reverse().flatMap(id => readRun(root, id, active) ?? []);
 }

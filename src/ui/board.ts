@@ -1,7 +1,7 @@
 import { Text, truncateToWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { LABEL, SKILL_NAME, TIER_NAME, bar, dollars, duration, tokenCount, byCapability, byTier, gate, harnesses, levelsNote, ranking, scoreError, scorecards, skillSlices, stallNote, taskCell, taskOrder, tierSlices, triesLabel, verdicts, noLeader, NO_LEADER, weighting } from '../report.ts';
 import type { Run } from '../types.ts';
-import { CARD, MAX_TEXT, SERIES, amber, bold, count, faint, green, ink, muted, nick, padTo, pct, plain, rateInk, rose, runWhen, statusInk, table, terminalText, width_ } from './kit.ts';
+import { CARD, MAX_TEXT, SERIES, SERIES_RGB, TIER_INK, amber, bold, count, faint, gold, green, meter, muted, nick, padTo, pct, plain, rateInk, rose, runWhen, statusInk, table, terminalText, width_ } from './kit.ts';
 
 /**
  * The comparison page. One page that answers, top to bottom: who is best, which gaps are real, and
@@ -32,34 +32,48 @@ export function comparisonPage(runs: Run[], width: number, everyTask: boolean, c
     const shown = width_(full) <= room ? full : `${full.slice(0, keep)}…${full.slice(-Math.max(4, room - keep - 1))}`;
     return padTo(`${strong ? bold(shown) : muted(shown)}${t ? faint(` ${t}`) : ''}`, nameW);
   };
-  // Columns after the bar: score, spread, coverage, then the wait and effort for one right answer.
+  // Columns after the bar: score, spread, coverage, then (on Home) one score per difficulty, then the
+  // wait and effort for one right answer. The bar gives way first, to 16 cells, then effort, then levels.
   const cover = (n: number, total: number) => (n < total ? `${n}/${total}` : '');
-  const effortW = 32, wide = width - 4 - nameW - 24 - 16 - effortW - 2 >= 0;
-  const barW = Math.max(0, Math.min(28, width - 4 - nameW - 16 - (wide ? effortW + 2 : 0) - 1));
+  const tiers = cards.map(c => byTier(c, tasks));
+  const levelsShown = (tiers[0]?.length ? tierSlices(tasks) : []).map((slice, t) => ({ ...slice, t })).filter(({ t }) => tiers.some(rows => rows[t]!.rate !== null));
+  const TIER_COL = 6, tierW = chartOnly ? levelsShown.length * TIER_COL : 0;
+  const inline = tierW > 0 && width - 4 - nameW - 16 - 12 - tierW - 1 >= 0;
+  const tiersW = inline ? tierW : 0;
+  const effortW = 32, wide = width - 4 - nameW - 16 - 16 - tiersW - effortW - 2 >= 0;
+  const barW = Math.max(0, Math.min(28, width - 4 - nameW - 16 - tiersW - (wide ? effortW + 2 : 0) - 1));
   const draw = (i: number, rate: number | null, credit: number | null, on: boolean) => {
-    const paint = !on || cards[i]!.synthetic ? faint : SERIES[i % SERIES.length]!;
     if (!barW) return '';
     if (rate === null) return `${faint('·'.repeat(barW))} `;
-    const full = Math.round(Math.max(0, Math.min(1, rate)) * barW), part = Math.max(full, Math.round(Math.max(0, Math.min(1, credit ?? rate)) * barW));
-    return `${paint('█'.repeat(full))}${PARTIAL('█'.repeat(part - full))}${faint('░'.repeat(barW - part))} `;
+    return `${meter(rate, barW, SERIES_RGB[i % SERIES_RGB.length]!, credit ?? rate, !on || cards[i]!.synthetic)} `;
   };
   const tail = (rate: number | null, spread: string, covered: string, on: boolean) =>
     `${(on ? bold : muted)(pct(rate).padStart(4))} ${faint(spread.padEnd(4))} ${faint(covered.padEnd(6))}`;
+  // One coloured score per difficulty, so Home shows where each model breaks without three charts.
+  const levelInk = (tier: string) => (tier in TIER_INK ? TIER_INK[tier as keyof typeof TIER_INK] : muted);
+  const levelCells = (i: number) => (!inline ? '' : levelsShown.map(({ t }) => {
+    const r = tiers[i]![t]!.rate, cell = r === null ? faint('·') : rateInk(r)(pct(r));
+    return ' '.repeat(Math.max(0, TIER_COL - width_(cell))) + cell;
+  }).join(''));
+  const rankCell = (rank: number | null) => (rank === 1 ? bold(gold(' 1')) : muted(String(rank ?? '–').padStart(2)));
 
   const levels = levelsNote(cards);
   // The heading names money only when some model has a price; it sits right-aligned over its figures.
   const effortHead = cards.some(c => !c.synthetic && c.costPerCorrect !== null) ? 'time · tokens · $ per correct' : 'time · tokens per correct';
-  row(bold('Overall') + (levels ? faint(`   ${levels}`) : '') + (wide ? ' '.repeat(Math.max(2, nameW + 4 + barW + 1 + 16 + effortW - 7 - (levels ? width_(levels) + 3 : 0) - effortHead.length)) + faint(effortHead) : ''));
+  const levelHead = inline ? levelsShown.map(({ tier }) => levelInk(tier)((tier === 'standard' ? 'std' : TIER_NAME[tier].toLowerCase()).padStart(TIER_COL))).join('') : '';
+  const lead = bold('Overall') + (levels ? faint(`   ${levels}`) : '');
+  const columnsAt = 4 + nameW + barW + 1 + 16;
+  row(lead + (inline || wide ? ' '.repeat(Math.max(2, columnsAt - width_(lead))) + levelHead + (wide ? ' '.repeat(Math.max(2, effortW + 2 - effortHead.length)) + faint(effortHead) : '') : ''));
   for (const [i, { card, rank }] of ranked.entries()) {
     // A rerun spread means nothing for a control, or for a model not ranked yet.
     const on = rank !== null || card.synthetic, error = card.synthetic || rank === null ? null : scoreError(card), graded = card.tasks.filter(t => t.rate !== null).length;
     const effort = card.synthetic || card.perCorrectMs === null ? '' : `${duration(card.perCorrectMs)} · ${tokenCount(card.tokensPerCorrect)}${card.costPerCorrect === null ? '' : ` · ${dollars(card.costPerCorrect)}`}`;
-    row(`${muted(String(rank ?? '–').padStart(2))}  ${nameCell(i, on)}${draw(i, card.score, card.checkScore, on)}${tail(card.score, error === null ? '' : `±${Math.round(error * 100)}`, cover(graded, card.tasks.length), on)}${wide ? muted(effort.padStart(effortW)) : ''}${card.notRun ? amber(` · ${card.notRun} not run`) : ''}`);
+    row(`${rankCell(rank)}  ${nameCell(i, on)}${draw(i, card.score, card.checkScore, on)}${tail(card.score, error === null ? '' : `±${Math.round(error * 100)}`, cover(graded, card.tasks.length), on)}${levelCells(i)}${wide ? muted(effort.padStart(effortW + 2)) : ''}${card.notRun ? amber(` · ${card.notRun} not run`) : ''}`);
   }
-  const tiers = cards.map(c => byTier(c, tasks));
-  for (const [t, { tier, ids }] of (tiers[0]?.length ? tierSlices(tasks) : []).entries()) {
+  // The full page charts each difficulty; a level nobody has a finished try on says nothing, so it goes.
+  for (const { tier, ids, t } of chartOnly ? [] : levelsShown) {
     row();
-    row(bold(TIER_NAME[tier]) + faint(` · ${count(ids.size, 'task')}`));
+    row(bold(levelInk(tier)(TIER_NAME[tier])) + faint(` · ${count(ids.size, 'task')}`));
     // Each level reads highest first; a model's colour stays its own, so it is still found by colour.
     const order = tiers.map((_, i) => i).sort((a, b) => (tiers[b]![t]!.rate ?? -1) - (tiers[a]![t]!.rate ?? -1));
     for (const i of order) {
@@ -67,7 +81,7 @@ export function comparisonPage(runs: Run[], width: number, everyTask: boolean, c
       row(`    ${nameCell(i, on)}${draw(i, r.rate, null, on)}${tail(r.rate, '', cover(r.tasks, r.total), on)}`);
     }
   }
-  const notes = [cards.some(c => (c.checkScore ?? 0) > (c.score ?? 0) + 0.005) ? `${SERIES[0]!('█')} ${faint('fully solved, the score')}   ${PARTIAL('█')} ${faint('checks passed on the rest, partial credit')}` : '',
+  const notes = [cards.some(c => (c.checkScore ?? 0) > (c.score ?? 0) + 0.005) ? `${SERIES[0]!('█')} ${faint('fully solved, the score')}   ${muted('█')} ${faint('checks passed on the rest, partial credit')}` : '',
     ranked.some(r => r.rank === null && !r.card.synthetic) ? faint('– not ranked: finished tries on under half the tasks, drawn grey.') : ''].filter(Boolean);
   if (notes.length) out.push('', ...notes);
   if (chartOnly) return out;
@@ -164,8 +178,6 @@ export function runLine(run: Run): string {
   return `${faint(runWhen(run.id))}  ${scores}  ${faint(`${run.tasks.length}×${run.options.repeat}`)}${state}`;
 }
 
-/** Partial credit, one grey for every model, so it never reads as part of a model's own colour. */
-const PARTIAL = ink(96, 98, 94);
 const LABEL_LINES = 3;
 
 /**

@@ -408,7 +408,7 @@ test('cancelled plans, stale/incomplete manifests and verifier crashes remain di
   const bad = await runBenchmark(dir, cfg(), { ...DEFAULT_OPTIONS, repeat: 1, models: ['control-reference'], tests: [task.id] });
   assert.equal(bad.trials[0].status, 'harness_error'); assert.equal(correctness(bad.trials).rate, null);
   assert.match(bad.trials[0].error!, /intentional verifier crash/);
-  assert.ok(!existsSync(join(dir, '.state/run.lock')));
+  assert.deepEqual(readdirSync(join(dir, '.state/locks')), [], 'every lock is released');
 });
 
 test('a lock removed underneath a run does not discard the finished run', async () => {
@@ -417,11 +417,32 @@ test('a lock removed underneath a run does not discard the finished run', async 
   // Someone clearing a stale lock by hand is the realistic case, and it must not turn a run that
   // already finished and saved every trial into "Run stopped".
   const run = await runBenchmark(dir, cfg(), opts, p => {
-    if (p.phase === 'preparing') rmSync(join(dir, '.state/run.lock'), { force: true });
+    if (p.phase === 'preparing') rmSync(join(dir, '.state/locks/control-reference.lock'), { force: true });
   });
   assert.equal(run.status, 'completed');
   assert.equal(run.trials.length, 1);
   assert.equal(listRuns(dir)[0]!.id, run.id, 'and it is listed');
+});
+
+test('runs that share no model run at once; a run never takes a model or the GPU another run holds', async () => {
+  const dir = workspace();
+  const opts = { ...DEFAULT_OPTIONS, repeat: 1, tests: ['pause-correction'] };
+  let second: Promise<Run> | undefined, refused: unknown, gpu: unknown;
+  const first = await runBenchmark(dir, cfg(), { ...opts, models: ['control-reference'] }, p => {
+    if (p.phase !== 'preparing' || second) return;
+    second = runBenchmark(dir, cfg(), { ...opts, models: ['control-baseline'] });
+    refused = runBenchmark(dir, cfg(), { ...opts, models: ['control-reference'], fresh: true }).catch(e => e);
+  });
+  assert.equal(first.status, 'completed');
+  assert.equal((await second!).status, 'completed', 'a run with other models starts while the first is going');
+  assert.match(String(await refused), /control-reference is in run .* Leave it out of this run/);
+  // The local GPU is one lock whatever the model, so two local models never share it.
+  mkdirSync(join(dir, '.state/locks'), { recursive: true });
+  writeFileSync(join(dir, '.state/locks/local-gpu.lock'), JSON.stringify({ pid: process.pid, runId: 'other' }));
+  const local = cfg(); local.models.push({ id: 'local-x', label: 'x', provider: 'local', model: 'x', auth: 'none', enabled: true, thinking: 'off' }); local.local = { url: 'http://127.0.0.1:9' };
+  gpu = await runBenchmark(dir, local, { ...opts, models: ['local-x'] }).catch(e => e);
+  assert.match(String(gpu), /The local GPU is in run other/);
+  assert.deepEqual(readdirSync(join(dir, '.state/locks')).sort(), ['local-gpu.lock'], 'a refused run releases what it took');
 });
 
 test('missing auth stops the provider cohort without fallback; metered consent precedes calls', async () => {

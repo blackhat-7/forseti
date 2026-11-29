@@ -186,6 +186,42 @@
       "command": [
         "claude-local"
       ]
+    },
+    {
+      "id": "local-inkling-2-mini",
+      "label": "Inkling-2-Mini · local",
+      "provider": "local",
+      "model": "Inkling-2-Mini",
+      "auth": "none",
+      "enabled": true,
+      "thinking": "high"
+    },
+    {
+      "id": "local-inkling-2-mini-unbound",
+      "label": "Inkling-2-Mini-Unbound · local",
+      "provider": "local",
+      "model": "Inkling-2-Mini-Unbound",
+      "auth": "none",
+      "enabled": true,
+      "thinking": "high"
+    },
+    {
+      "id": "claude-code-claude-opus-4-8",
+      "label": "Claude Opus 4.8 · via Claude Code",
+      "provider": "claude-code",
+      "model": "claude-opus-4-8",
+      "auth": "cli",
+      "enabled": false,
+      "thinking": "off"
+    },
+    {
+      "id": "local-swift-1-5-mixd",
+      "label": "Swift 1.5 Flash-Next mixB (local-flash) · local",
+      "provider": "local",
+      "model": "swift-1.5-mixd",
+      "auth": "none",
+      "enabled": true,
+      "thinking": "high"
     }
   ],
   "judge": {
