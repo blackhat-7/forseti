@@ -29,8 +29,10 @@ npm run interview -- reparse ID     # same judge replies, read again after a fix
   and fetch, subagents, skills, and a private headless browser (Playwright MCP, `--isolated`, without
   its code runner, which runs Playwright code in a Node VM and so is a shell by another name).
   Alone, the system prompt says the candidate gets one reply; Claude Code's prompt cannot, so every
-  request says it instead. Without it, Claude candidates spent their answers on questions nobody
-  would answer.
+  request says nobody will answer questions. Without it, Claude candidates spent their answers on
+  questions nobody would answer. Every question but craft also says the reply is the whole answer,
+  with no building or files: with tools, a local model read "you get one reply" beside "before
+  building anything, reply with your plan" as "so build it now", and built whole apps.
   Each answer runs in a fresh folder outside every repository. Edits are allowed only inside it,
   there is no shell, and no other MCP server is loaded: the owner's own servers can send mail and
   messages or move money, and a cleanup probe must never touch the real machine. A craft probe

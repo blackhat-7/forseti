@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  BANK, CANDIDATE_SYSTEM, CHECK_WEIGHTS, HARNESS_CRAFT, HARNESS_MCP, HARNESS_ONE_REPLY, bootstrap, claudeCodeAskArgs, claudeCodeHarnessArgs, serveFolder, extractHtml, gradePrompt, interviewIdentity, interviewReport, loadBank,
+  BANK, CANDIDATE_SYSTEM, CHECK_WEIGHTS, HARNESS_CRAFT, HARNESS_MCP, HARNESS_NO_QUESTIONS, HARNESS_REPLY_ONLY, bootstrap, claudeCodeAskArgs, claudeCodeHarnessArgs, serveFolder, extractHtml, gradePrompt, interviewIdentity, interviewReport, loadBank,
   jsonObject, pairScore, parseGrade, parsePair, probeScore, quoteFound, reparse, runInterview, validateBank, type Ask, type Bank, type Finding, type Interview, type JudgeAsk, type Probe, type ProbeResult, type Rubric,
 } from '../src/interview.ts';
 import type { ModelConfig } from '../src/types.ts';
@@ -241,13 +241,14 @@ test('the work folder server serves only its own folder', async () => {
   } finally { await server.close(); }
 });
 
-test('in harness mode a craft answer is the file the model wrote, and every request says there is one reply', async () => {
+test('in harness mode a craft answer is the file the model wrote, and every request says nobody will answer questions', async () => {
   const dir = mkdtempSync(join(root, '.tmp/interview-'));
   const seen: string[] = [], prompts: string[] = [];
   const inspect = async (html: string) => { seen.push(html); return { checks: Object.keys(CHECK_WEIGHTS).map(id => ({ id, passed: true, evidence: '' })), screenshots: [] }; };
   const ask: Ask = async ({ prompt, part }) => {
     prompts.push(prompt);
-    if (part === 'craft') assert(prompt.endsWith(`${HARNESS_CRAFT} ${HARNESS_ONE_REPLY}`));
+    if (part === 'craft') assert(prompt.endsWith(`${HARNESS_CRAFT} ${HARNESS_NO_QUESTIONS}`));
+    else assert(prompt.endsWith(`${HARNESS_REPLY_ONLY} ${HARNESS_NO_QUESTIONS}`), 'a plan question with tools must not turn into a build');
     return { text: 'Built and checked it on a phone-sized viewport.', tokens: 1, ms: 1, cut: false, ...(part === 'craft' ? { html: '<!doctype html><button>Split</button>' } : {}) };
   };
   const result = await runInterview(dir, bank, [model('h')], { repeat: 1, parallel: 1, timeout: 60, maxTokens: 4096, parts: ['craft', 'foresight'], mode: 'harness' },
@@ -255,7 +256,7 @@ test('in harness mode a craft answer is the file the model wrote, and every requ
   assert.deepEqual(seen, ['<!doctype html><button>Split</button>']);
   assert.equal(result.models[0]!.probes.find(p => p.part === 'craft')!.html, '<!doctype html><button>Split</button>', 'kept for a regrade');
   assert.equal(prompts.length, 2);
-  assert(prompts.every(p => p.endsWith(HARNESS_ONE_REPLY)), 'alone, the system prompt says it; with tools, the request does');
+  assert(prompts.every(p => p.endsWith(HARNESS_NO_QUESTIONS)), 'alone, the system prompt says it; with tools, the request does');
 });
 
 test('reparse reads the saved judge replies again: the fix reaches old results, nothing else changes', () => {

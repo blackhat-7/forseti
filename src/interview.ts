@@ -59,8 +59,13 @@ export const HARNESS_CRAFT = 'Build the app as one self-contained file, index.ht
  * Alone, the system prompt tells a candidate it gets one reply. Claude Code's own prompt cannot say so,
  * and without it a candidate spends its answer on questions nobody will answer, so the request says it.
  */
-export const HARNESS_ONE_REPLY = 'You get one reply: nobody will answer questions or follow up. Where the request leaves things open, use your own judgment.';
-const formatFor = (mode: Mode, part: Part) => (mode === 'harness' ? `${part === 'craft' ? HARNESS_CRAFT : FORMAT[part]} ${HARNESS_ONE_REPLY}` : FORMAT[part]);
+// Not "you get one reply" or "nobody will follow up": next to "before building anything, reply with
+// your plan", a local model with tools read them as "so build it now" and built whole apps.
+export const HARNESS_NO_QUESTIONS = 'Nobody will answer questions, so where the request leaves things open, use your own judgment instead of asking.';
+/** With tools, a question that asks for a plan, ideas or next steps stays a reply: a local model built whole apps instead. */
+export const HARNESS_REPLY_ONLY = "Your reply is the whole answer: don't build anything or write files.";
+const formatFor = (mode: Mode, part: Part) =>
+  mode === 'harness' ? `${part === 'craft' ? HARNESS_CRAFT : `${FORMAT[part]} ${HARNESS_REPLY_ONLY}`} ${HARNESS_NO_QUESTIONS}` : FORMAT[part];
 export const JUDGE_SYSTEM = [
   'You grade one answer from an AI assistant against a fixed checklist. Be strict and literal.',
   'You get the user\'s request, private notes on what the situation needs (the assistant never saw them), the answer, and yes/no questions.',
@@ -443,7 +448,7 @@ export const DEFAULT_INTERVIEW: InterviewOptions = { mode: 'bare', repeat: 1, pa
 
 /** What decides whether two interviews' scores can be compared: the bank, the instructions, the judge and how checks weigh. */
 export function interviewIdentity(bank: Bank, judge: string, mode: Mode = 'bare'): string {
-  return hash({ bank: bank.hash, mode, system: CANDIDATE_SYSTEM, format: FORMAT, harness: mode === 'harness' ? [HARNESS_CRAFT, HARNESS_ONE_REPLY, claudeCodeHarnessArgs({ id: 'm', label: 'm', provider: 'claude-code', model: 'MODEL', auth: 'cli', enabled: true, thinking: 'off' }, 'craft')] : null, judge, rubric: JUDGE_SYSTEM, creative: [CREATIVE_MERITS, CREATIVE_DEFECTS], checks: CHECK_WEIGHTS, pair: pairPrompt({ prompt: '', answer: '' }, { prompt: '', answer: '' }) });
+  return hash({ bank: bank.hash, mode, system: CANDIDATE_SYSTEM, format: FORMAT, harness: mode === 'harness' ? [HARNESS_CRAFT, HARNESS_REPLY_ONLY, HARNESS_NO_QUESTIONS, claudeCodeHarnessArgs({ id: 'm', label: 'm', provider: 'claude-code', model: 'MODEL', auth: 'cli', enabled: true, thinking: 'off' }, 'craft')] : null, judge, rubric: JUDGE_SYSTEM, creative: [CREATIVE_MERITS, CREATIVE_DEFECTS], checks: CHECK_WEIGHTS, pair: pairPrompt({ prompt: '', answer: '' }, { prompt: '', answer: '' }) });
 }
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 /** Priorities is half how well each plan serves its situation, half whether the plans moved the right way between situations. */
