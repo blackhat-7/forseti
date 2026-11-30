@@ -18,10 +18,12 @@ export type InterviewRow = { key: string; label: string; alone?: ModelResult; to
 /**
  * Each model's newest scored result alone and with tools, on the newest question bank. A regrade is
  * newer than the run it regraded, so it supersedes it. A model alone and the same model behind a
- * wrapper share a row through the local model that served both.
+ * wrapper share a row through the local model that served both. Only finished runs that asked every
+ * question count: a run of a few probes or parts would stand for the model on a fraction of them.
  */
 export function interviewRows(interviews: Interview[]): InterviewRow[] {
-  const finished = interviews.filter(i => i.finished).sort((a, b) => b.created.localeCompare(a.created));
+  const whole = (i: Interview) => i.finished && !i.options.probes && PARTS.every(p => i.options.parts.includes(p));
+  const finished = interviews.filter(whole).sort((a, b) => b.created.localeCompare(a.created));
   const bank = finished[0]?.bank;
   const rows = new Map<string, InterviewRow>();
   for (const interview of finished.filter(i => i.bank === bank)) {

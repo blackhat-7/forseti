@@ -184,6 +184,17 @@ test('a judge that cannot answer twice leaves the probe unscored, never failed',
   assert.equal(result.models[0]!.overall, undefined);
 });
 
+test('a stopped run keeps its answers but is not finished', async () => {
+  const dir = mkdtempSync(join(root, '.tmp/interview-'));
+  const stop = new AbortController();
+  const result = await runInterview(dir, bank, [model('m')], { repeat: 1, parallel: 1, timeout: 60, maxTokens: 4096, parts: ['foresight'], mode: 'bare' },
+    { ask: () => async () => { stop.abort(); return { text: answers['move-data']!, tokens: 1, ms: 1, cut: false }; }, judge: generousJudge, judgeName: 'stub/judge' }, stop.signal);
+  assert.equal(result.finished, undefined);
+  const saved = JSON.parse(readFileSync(join(dir, 'interviews', result.id, 'interview.json'), 'utf8'));
+  assert.equal(saved.finished, undefined);
+  assert(saved.models[0].probes.some((p: { answer: string }) => p.answer), 'the answers it had are kept');
+});
+
 test('the grade prompt shows the checklist ids, the usual ideas and never the model name', () => {
   const p = gradePrompt(probes[3]!, rubrics.water!, 'concepts');
   assert.match(p, /- m:fresh-1:/);

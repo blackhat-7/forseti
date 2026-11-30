@@ -71,9 +71,14 @@ test('each model gets its newest result alone and with tools, paired through the
     interview('c', '2026-01-03T00:00:00Z', 'harness', [result('claude-local-offline', 'Local alone · claude-local --offline', 0.71, parts, { served: 'flash.gguf' }), result('opus', 'Claude opus · via Claude Code', 0.75, parts)]),
     interview('d', '2026-01-04T00:00:00Z', 'bare', [result('opus', 'Claude opus', 0.99, parts)], { finished: undefined }),
     interview('e', '2025-12-01T00:00:00Z', 'bare', [result('old', 'Old model', 0.9, parts)], { bank: 'older-bank' }),
+    interview('f', '2026-01-05T00:00:00Z', 'harness', [result('claude-local-offline', 'Local alone · claude-local --offline', 0.26, parts, { served: 'flash.gguf' })],
+      { options: { mode: 'harness', repeat: 1, parallel: 1, timeout: 60, maxTokens: 1000, parts: ['foresight', 'priorities', 'creativity', 'craft', 'decisions'], probes: ['backup-cleanup'] } }),
+    interview('g', '2026-01-06T00:00:00Z', 'bare', [result('opus', 'Claude opus', 0.3, parts)],
+      { options: { mode: 'bare', repeat: 1, parallel: 1, timeout: 60, maxTokens: 1000, parts: ['foresight'] } }),
   ]);
   assert.deepEqual(rows.map(r => [r.label, r.alone?.overall, r.tools?.overall]), [['Claude opus', 0.74, 0.75], ['Flash', 0.55, 0.71]]);
   assert.equal(rows[0]!.aloneAt!.id, 'b', 'a regrade or rerun supersedes an older result; an unfinished one never does');
+  assert.equal(rows[1]!.toolsAt!.id, 'c', 'a run of a few probes or parts never stands for a model');
 });
 
 test('a checklist question reads as the need it names', () => {

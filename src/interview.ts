@@ -608,7 +608,8 @@ export async function runInterview(root: string, bank: Bank, models: ModelConfig
     summarise(entry);
     save();
   }));
-  interview.finished = new Date().toISOString();
+  // A stopped run keeps the answers it has, but is not finished: its partial scores never stand for a model.
+  if (!signal.aborted) interview.finished = new Date().toISOString();
   save();
   return interview;
 }
