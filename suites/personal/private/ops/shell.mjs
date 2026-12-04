@@ -819,7 +819,8 @@ function inputs(files, io, name) {
   for (const f of files) {
     const text = io.sh.readFile(f);
     if (text === null) err.push(`${name}: ${f}: ${io.sh.relative(f) !== null && io.sh.isDir(io.sh.relative(f)) ? 'Is a directory' : 'No such file or directory'}`);
-    else out.push(...lines(text));
+    // Spreading a whole file into push() overflows the stack on a long listing.
+    else for (const line of lines(text)) out.push(line);
   }
   return { lines: out, err };
 }
@@ -1208,9 +1209,10 @@ export const TOOLS = {
   nl(args, io) { const r = inputs(args, io, 'nl'); return { out: [...r.lines].map((l, k) => `${String(k + 1).padStart(6)}\t${l}`) }; },
   rev(_a, io) { return { out: [...(io.stdin ?? [])].map(l => [...l].reverse().join('')) }; },
   diff(args, io) {
-    const [, files] = flags(args);
+    const [set, files] = flags(args);
     const a = io.sh.readFile(files[0] ?? ''), b = io.sh.readFile(files[1] ?? '');
     if (a === null || b === null) return { err: [`diff: ${a === null ? files[0] : files[1]}: No such file or directory`], code: 2 };
+    if (set.has('q') || set.has('brief')) return a === b ? { out: [], code: 0 } : { out: [`Files ${files[0]} and ${files[1]} differ`], code: 1 };
     const out = unifiedDiff(lines(a), lines(b), files[0], files[1]);
     return { out, code: out.length ? 1 : 0 };
   },
@@ -1358,19 +1360,9 @@ function sed(script, input, quiet) {
   }
   return { out };
 }
-/** A small unified diff, for `diff -u` and `git diff`. */
+/** A unified diff, for `diff -u` and `git diff`. */
 export function unifiedDiff(a, b, from = 'a', to = 'b') {
-  const n = a.length, m = b.length;
-  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-  const ops = [];
-  let i = 0, j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && a[i] === b[j]) { ops.push([' ', a[i], i, j]); i++; j++; }
-    // Removals before additions, as diff and git print a changed line.
-    else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) { ops.push(['-', a[i], i, j]); i++; }
-    else { ops.push(['+', b[j], i, j]); j++; }
-  }
+  const ops = editScript(a, 0, a.length, b, 0, b.length, []);
   if (ops.every(o => o[0] === ' ')) return [];
   const out = [`--- ${from}`, `+++ ${to}`];
   const changed = ops.map((o, k) => (o[0] !== ' ' ? k : -1)).filter(k => k >= 0);
@@ -1386,4 +1378,66 @@ export function unifiedDiff(a, b, from = 'a', to = 'b') {
     void start;
   }
   return out;
+}
+// The table costs four bytes per pair of lines: two 64,467-line listings asked for 16.6 GB and took
+// the benchmark host down. Inputs past this size are lined up in parts first.
+const TABLE_CELLS = 1 << 22;
+const fits = (a0, a1, b0, b1) => (a1 - a0 + 1) * (b1 - b0 + 1) <= TABLE_CELLS;
+/**
+ * The edit from a[a0..a1) to b[b0..b1) as [op, line, i, j] steps, appended to `ops`. Larger inputs
+ * drop the shared head and tail, as GNU diff does, then anchor on lines found once on each side
+ * (patience diff) and edit the gaps between anchors; a large gap with no such line is shown as
+ * removed, then added.
+ */
+function editScript(a, a0, a1, b, b0, b1, ops) {
+  if (fits(a0, a1, b0, b1)) return tableEdit(a, a0, a1, b, b0, b1, ops);
+  while (a0 < a1 && b0 < b1 && a[a0] === b[b0]) { ops.push([' ', a[a0], a0, b0]); a0++; b0++; }
+  let tail = 0;
+  while (a1 - tail > a0 && b1 - tail > b0 && a[a1 - tail - 1] === b[b1 - tail - 1]) tail++;
+  a1 -= tail; b1 -= tail;
+  if (fits(a0, a1, b0, b1)) tableEdit(a, a0, a1, b, b0, b1, ops);
+  else {
+    const anchors = uniqueAnchors(a, a0, a1, b, b0, b1);
+    let i = a0, j = b0;
+    for (const [ai, bj] of anchors) { editScript(a, i, ai, b, j, bj, ops); ops.push([' ', a[ai], ai, bj]); i = ai + 1; j = bj + 1; }
+    if (anchors.length) editScript(a, i, a1, b, j, b1, ops);
+    else {
+      for (let k = a0; k < a1; k++) ops.push(['-', a[k], k, b0]);
+      for (let k = b0; k < b1; k++) ops.push(['+', b[k], a1, k]);
+    }
+  }
+  for (let k = 0; k < tail; k++) ops.push([' ', a[a1 + k], a1 + k, b1 + k]);
+  return ops;
+}
+/** The exact edit by the longest common subsequence: what every diff got before inputs grew. */
+function tableEdit(a, a0, a1, b, b0, b1, ops) {
+  const n = a1 - a0, m = b1 - b0;
+  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[a0 + i] === b[b0 + j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[a0 + i] === b[b0 + j]) { ops.push([' ', a[a0 + i], a0 + i, b0 + j]); i++; j++; }
+    // Removals before additions, as diff and git print a changed line.
+    else if (i < n && (j >= m || dp[i + 1][j] >= dp[i][j + 1])) { ops.push(['-', a[a0 + i], a0 + i, b0 + j]); i++; }
+    else { ops.push(['+', b[b0 + j], a0 + i, b0 + j]); j++; }
+  }
+  return ops;
+}
+/** The longest run of lines found once on each side and in the same order on both, as [i, j] pairs. */
+function uniqueAnchors(a, a0, a1, b, b0, b1) {
+  const seen = new Map();
+  for (let i = a0; i < a1; i++) { const s = seen.get(a[i]); if (s) s.inA++; else seen.set(a[i], { inA: 1, i, inB: 0, j: -1 }); }
+  for (let j = b0; j < b1; j++) { const s = seen.get(b[j]); if (s) { s.inB++; s.j = j; } }
+  // A Map keeps insertion order, so the pairs come out sorted by i.
+  const pairs = [...seen.values()].filter(s => s.inA === 1 && s.inB === 1).map(s => [s.i, s.j]);
+  const tails = [], before = [];
+  for (let k = 0; k < pairs.length; k++) {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pairs[tails[mid]][1] < pairs[k][1]) lo = mid + 1; else hi = mid; }
+    before[k] = lo ? tails[lo - 1] : -1;
+    tails[lo] = k;
+  }
+  const run = [];
+  for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = before[k]) run.push(pairs[k]);
+  return run.reverse();
 }
