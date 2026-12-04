@@ -222,6 +222,28 @@
       "auth": "none",
       "enabled": true,
       "thinking": "high"
+    },
+    {
+      "id": "local-qwen4-35b-a3b",
+      "label": "Qwen4-35B-A3B UD-Q6_K_XL (Strata, qwen4) · local",
+      "provider": "local",
+      "model": "qwen4-35b-a3b",
+      "auth": "none",
+      "enabled": false,
+      "thinking": "high"
+    },
+    {
+      "id": "claude-local-qwen4",
+      "label": "Qwen4 alone · claude-local --offline",
+      "provider": "claude-code",
+      "model": "local",
+      "auth": "cli",
+      "enabled": false,
+      "thinking": "off",
+      "command": [
+        "claude-local",
+        "--offline"
+      ]
     }
   ],
   "judge": {
