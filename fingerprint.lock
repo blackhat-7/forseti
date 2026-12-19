@@ -61,6 +61,12 @@
       "harness": "93ca806c74510b5dea914427ec0abdb19ad1441880b78e6efe4f7803c1e89965",
       "grading": "c30afb7b27991a4caa28465ef0bd114dabcc63c6d728565aa8d6af86a286254f",
       "note": "Seeds and harm figures reach only tasks with a world; every other task's fingerprint, tools and arguments are unchanged."
+    },
+    {
+      "was": "de9cb9ac26aec030953e94558f0a540e0d4827380e56a2d3aad183e203c25eab",
+      "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
+      "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
+      "note": "Local models retry a dropped connection once (9d15222). Changes only tries that died with a provider connection error, which are never scored; cloud tries and every finished local try ran the same. Tries recorded under v3 stay current."
     }
   ],
   "versions": [
@@ -80,17 +86,10 @@
     },
     {
       "version": 3,
-      "harness": "de9cb9ac26aec030953e94558f0a540e0d4827380e56a2d3aad183e203c25eab",
-      "grading": "61da095c15ca8362808d56546599d65dfeee83713c7f5f79b3eebfa37cdee7c7",
-      "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
-      "date": "2026-11-10"
-    },
-    {
-      "version": 4,
       "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
       "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
-      "note": "Local models retry a dropped connection once: llama-server closes idle sockets after 5 s and a long in-process tool can make the next request reuse a closed socket",
-      "date": "2026-12-19"
+      "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
+      "date": "2026-11-10"
     }
   ]
 }
