@@ -166,6 +166,7 @@
       titleRow.appendChild(el("strong", null, m.label || m.id || "Unknown model"));
       if (tiedWith(m)) titleRow.appendChild(chip("≈ tied"));
       if (m.synthetic) titleRow.appendChild(chip("synthetic"));
+      if (tierAttempts(m, activeTier) < 10) titleRow.appendChild(chip("thin evidence"));
       name.appendChild(titleRow);
       name.appendChild(el("div", "leader-sub", [m.provider, m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
       row.appendChild(name);
