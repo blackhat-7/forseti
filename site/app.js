@@ -234,7 +234,8 @@
       cell.appendChild(bar(isNum(score) ? score : null));
       var sv = el("span", "score-value", isNum(score) ? pct(score, true) : "—");
       cell.appendChild(sv);
-      if (isNum(score) && tierError(m, activeTier) > 0) cell.appendChild(el("span", "score-error", "± " + pct(tierError(m, activeTier), true)));
+      // Always reserve the error slot so every bar track has the same width.
+      cell.appendChild(el("span", "score-error", isNum(score) && tierError(m, activeTier) > 0 ? "± " + pct(tierError(m, activeTier), true) : ""));
       row.appendChild(cell);
       row.appendChild(el("span", "leader-num", int(tierAttempts(m, activeTier))));
       row.appendChild(el("span", "leader-num", dur(m.medianSolveMs)));
@@ -243,7 +244,7 @@
       host.appendChild(row);
     });
     var note = $("leaderNote");
-    if (note) note.textContent = "± is an approximate binomial standard error on this tier's attempts; models within each other's error are marked ≈ tied. Budget/timeout tries count as unsolved; auth/quota/crash/cancelled tries are not-run and excluded.";
+    if (note) note.textContent = "± is an approximate standard error on this tier's attempts; ≈ tied means within each other's error. Budget/timeout counts as unsolved; auth, crash and cancellation count as not run.";
   }
 
   function renderTasks() {

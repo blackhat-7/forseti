@@ -13,7 +13,7 @@
 
 <header class="nav" role="banner">
   <div class="nav-inner">
-    <a class="logo" href="#hero" aria-label="Forseti home">FORSETI</a>
+    <a class="logo" href="#leaderboard" aria-label="Forseti home">FORSETI</a>
     <nav class="nav-links" aria-label="Primary">
       <a href="#leaderboard">Leaderboard</a>
       <a href="#tasks">Tasks</a>
@@ -30,39 +30,28 @@
 </header>
 
 <main id="main">
-  <!-- HERO -->
-  <section id="hero" class="hero" aria-labelledby="hero-heading">
-    <div class="hero-inner">
-      <p class="eyebrow">Evidence-first · Private verifiers</p>
-      <h1 id="hero-heading">Real tasks, hidden checks, honest numbers.</h1>
-      <p class="tagline">Forseti runs real on-call tasks against models under your own subscription logins, then grades them with deterministic checks the model never sees. Auth failures, crashes and cancellations count as <em>not run</em>, never as failures.</p>
-      <div class="stat-grid" role="list" aria-label="Benchmark summary">
-        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
-        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
-        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
-        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Active tasks</p></div>
-      </div>
-      <div class="hero-ctas">
-        <a class="btn btn-primary" href="#leaderboard">View Hard leaderboard</a>
-        <a class="btn btn-ghost" href="#how">How grading works</a>
-      </div>
-      <p class="hero-note">Scores are shown with attempt counts. Small samples are not rankings.</p>
-    </div>
-  </section>
-
   <!-- LEADERBOARD -->
-  <section id="leaderboard" class="section" aria-labelledby="leaderboard-heading">
+  <section id="leaderboard" class="top" aria-labelledby="leaderboard-heading">
     <div class="section-inner">
-      <p class="eyebrow">Leaderboard</p>
-      <h2 id="leaderboard-heading">Scores, with the evidence attached</h2>
-      <p class="section-lede">One board per difficulty. Each score is the mean of per-task solved rates <em>within that tier</em> — easy tasks can't pad a hard score. <span id="leaderNote">Loading…</span></p>
+      <div class="top-head">
+        <div>
+          <h1 id="leaderboard-heading">Model leaderboard</h1>
+          <p class="top-sub">Real on-call tasks, graded by private deterministic checks. One board per difficulty; each score is the mean of per-task solved rates within that tier.</p>
+        </div>
+        <div class="stat-grid" role="list" aria-label="Benchmark summary">
+          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
+          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
+          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
+          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Active tasks</p></div>
+        </div>
+      </div>
       <div class="controls" role="group" aria-label="Leaderboard controls">
         <div class="tier-tabs" role="tablist" aria-label="Difficulty">
           <button type="button" class="tier-tab is-active" role="tab" aria-selected="true" data-tier="hard">Hard</button>
           <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="standard">Standard</button>
           <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="basic">Basic</button>
         </div>
-        <label class="control">Sort by
+        <label class="control control-inline">Sort
           <select id="sortBy" aria-label="Sort leaderboard by">
             <option value="score">Score</option>
             <option value="fast">Fastest median solve</option>
@@ -71,12 +60,14 @@
           </select>
         </label>
         <label class="check"><input type="checkbox" id="hideSynthetic" checked> Hide synthetic controls</label>
+        <a class="controls-link" href="#how">How scoring works</a>
       </div>
-      <div class="board-head" aria-hidden="true"><span></span><span>Model</span><span>Score</span><span>Attempts</span><span>Median solve</span><span>Tokens / correct</span><span>Cost / correct</span></div>
+      <div class="board-head" aria-hidden="true"><span>#</span><span>Model</span><span>Score</span><span>Attempts</span><span>Median solve</span><span>Tokens / correct</span><span>Cost / correct</span></div>
       <div id="leaderboardRows" class="leaderboard" aria-live="polite" aria-label="Leaderboard results">
         <p class="placeholder">Loading leaderboard… Scores appear here once data is ready.</p>
       </div>
       <p id="leaderboardEmpty" class="empty" hidden>No models have counted attempts on this tier yet. Try another tier or show synthetic controls.</p>
+      <p id="leaderNote" class="board-note">Loading…</p>
     </div>
   </section>
 
