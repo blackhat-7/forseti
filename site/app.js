@@ -160,100 +160,90 @@
     setText("generatedAt", data && data.generatedAt ? fmtDate(data.generatedAt) : "");
   }
 
+  var activeTier = "hard";
+  // Tier score: mean of per-task solved rates within the tier (matches the
+  // overall score's weighting), not a pooled trial rate.
+  function tierScore(m, tier) {
+    var rates = (data.tasks || []).filter(function (t) { return t.tier === tier; })
+      .map(function (t) { var c = (m.tasks || {})[t.id] || {}; return isNum(c.rate) ? c.rate : null; })
+      .filter(isNum);
+    return rates.length ? rates.reduce(function (a, b) { return a + b; }, 0) / rates.length : null;
+  }
+  function tierAttempts(m, tier) {
+    var pt = m.perTier && m.perTier[tier];
+    return pt && isNum(pt.attempted) ? pt.attempted : 0;
+  }
+  function tierError(m, tier) {
+    var pt = m.perTier && m.perTier[tier];
+    if (!pt || !isNum(pt.rate) || !pt.attempted) return 0;
+    return Math.sqrt((pt.rate * (1 - pt.rate)) / pt.attempted);
+  }
   function filteredModels() {
     var list = (data.models || []).slice();
-    var tier = $("tierFilter") ? $("tierFilter").value : "all";
-    var hide = $("hideSynthetic") && $("hideSynthetic").checked;
-    if (hide) list = list.filter(function (m) { return !m.synthetic; });
-    if (tier !== "all") {
-      list = list.filter(function (m) {
-        return m.perTier && m.perTier[tier] && isNum(m.perTier[tier].attempted) && m.perTier[tier].attempted > 0;
-      });
-    }
+    if ($("hideSynthetic") && $("hideSynthetic").checked) list = list.filter(function (m) { return !m.synthetic; });
+    list = list.filter(function (m) { return tierAttempts(m, activeTier) > 0; });
     var sort = $("sortBy") ? $("sortBy").value : "score";
-    list.sort(function (a, b) {
-      var va, vb;
-      if (sort === "medianSolveMs") {
-        va = isNum(a.medianSolveMs) ? a.medianSolveMs : Infinity;
-        vb = isNum(b.medianSolveMs) ? b.medianSolveMs : Infinity;
-        return va - vb;
-      }
-      if (sort === "tokensPerCorrect") {
-        va = isNum(a.tokensPerCorrect) ? a.tokensPerCorrect : Infinity;
-        vb = isNum(b.tokensPerCorrect) ? b.tokensPerCorrect : Infinity;
-        return va - vb;
-      }
-      if (sort === "name") return String(a.label || "").localeCompare(String(b.label || ""));
-      // score desc, nulls last
-      if (a.score == null && b.score == null) return 0;
-      if (a.score == null) return 1;
-      if (b.score == null) return -1;
-      return b.score - a.score;
+    var asc = function (a, b) {
+      var va = isNum(a) ? a : Infinity, vb = isNum(b) ? b : Infinity;
+      return va - vb;
+    };
+    if (sort === "fast") list.sort(function (a, b) { return asc(a.medianSolveMs, b.medianSolveMs); });
+    else if (sort === "cost") list.sort(function (a, b) { return asc(a.costPerCorrect, b.costPerCorrect); });
+    else if (sort === "attempts") list.sort(function (a, b) { return tierAttempts(b, activeTier) - tierAttempts(a, activeTier); });
+    else list.sort(function (a, b) {
+      var sa = tierScore(a, activeTier), sb = tierScore(b, activeTier);
+      if (sa == null && sb == null) return 0;
+      if (sa == null) return 1; if (sb == null) return -1;
+      return sb - sa;
     });
     return list;
   }
 
   function renderLeaderboard() {
-    var host = $("leaderboard"), empty = $("leaderboardEmpty");
+    var host = $("leaderboardRows"), empty = $("leaderboardEmpty");
     if (!host) return;
     host.innerHTML = "";
     var list = filteredModels();
     if (empty) empty.hidden = list.length > 0;
     if (!list.length) { if (host) host.appendChild(el("p", "empty", "No models match the current filters.")); return; }
 
-    // Tie detection on sorted-by-score order: within each other's ±error.
-    var sortedByScore = list.slice().sort(function (a, b) {
-      if (a.score == null) return 1; if (b.score == null) return -1; return b.score - a.score;
-    });
+    // Tie detection on tier score, within each other's approximate ±error.
     function tiedWith(m) {
-      if (!isNum(m.score)) return null;
-      var err = isNum(m.scoreError) ? m.scoreError : 0;
-      for (var i = 0; i < sortedByScore.length; i++) {
-        var o = sortedByScore[i];
-        if (o.id === m.id || !isNum(o.score)) continue;
-        var oErr = isNum(o.scoreError) ? o.scoreError : 0;
-        if (Math.abs(o.score - m.score) <= Math.max(err, oErr)) return o;
-      }
-      return null;
+      var s = tierScore(m, activeTier);
+      if (!isNum(s)) return false;
+      return list.some(function (o) {
+        if (o.id === m.id) return false;
+        var os = tierScore(o, activeTier);
+        return isNum(os) && Math.abs(os - s) <= Math.max(tierError(m, activeTier), tierError(o, activeTier));
+      });
     }
-
     list.forEach(function (m, idx) {
       var row = el("article", "leader-row");
       row.setAttribute("data-model-id", m.id || "");
       row.appendChild(el("span", "rank", NF.format(idx + 1)));
-      var main = el("div", "leader-main");
+      var name = el("div", "leader-name");
       var titleRow = el("div", "leader-title");
       titleRow.appendChild(el("strong", null, m.label || m.id || "Unknown model"));
       if (tiedWith(m)) titleRow.appendChild(chip("≈ tied"));
       if (m.synthetic) titleRow.appendChild(chip("synthetic"));
-      main.appendChild(titleRow);
-      main.appendChild(el("div", "leader-sub", [m.provider, m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
-      var scoreWrap = el("div", "leader-score");
-      scoreWrap.appendChild(el("span", "score-value", isNum(m.score) ? pct(m.score, true) : "—"));
-      if (isNum(m.score) && isNum(m.scoreError)) scoreWrap.appendChild(el("span", "score-error", "± " + pct(m.scoreError, true)));
-      main.appendChild(scoreWrap);
-      main.appendChild(bar(isNum(m.score) ? m.score : null));
-      var tiers = el("div", "tier-bars");
-      TIERS.forEach(function (t) {
-        var pt = m.perTier && m.perTier[t];
-        var cell = el("div", "tier-bar");
-        cell.appendChild(el("span", "tier-name", t));
-        cell.appendChild(bar(pt && isNum(pt.rate) ? pt.rate : null));
-        cell.appendChild(el("span", "tier-val", pt ? pct(pt.rate) : "—"));
-        tiers.appendChild(cell);
-      });
-      main.appendChild(tiers);
-      var meta = el("div", "leader-meta");
-      meta.appendChild(el("span", null, "Attempts: " + int(m.counted)));
-      meta.appendChild(el("span", null, "Median solve: " + dur(m.medianSolveMs)));
-      meta.appendChild(el("span", null, "Tokens/correct: " + int(m.tokensPerCorrect)));
-      meta.appendChild(el("span", null, "Cost/correct: " + money(m.costPerCorrect)));
-      main.appendChild(meta);
-      row.appendChild(main);
+      name.appendChild(titleRow);
+      name.appendChild(el("div", "leader-sub", [m.provider, m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
+      row.appendChild(name);
+      var score = tierScore(m, activeTier);
+      var cell = el("div", "leader-score");
+      cell.appendChild(bar(isNum(score) ? score : null));
+      var sv = el("span", "score-value", isNum(score) ? pct(score, true) : "—");
+      cell.appendChild(sv);
+      if (isNum(score) && tierError(m, activeTier) > 0) cell.appendChild(el("span", "score-error", "± " + pct(tierError(m, activeTier), true)));
+      row.appendChild(cell);
+      row.appendChild(el("span", "leader-num", int(tierAttempts(m, activeTier))));
+      row.appendChild(el("span", "leader-num", dur(m.medianSolveMs)));
+      row.appendChild(el("span", "leader-num", int(m.tokensPerCorrect)));
+      row.appendChild(el("span", "leader-num", money(m.costPerCorrect)));
       host.appendChild(row);
     });
     var note = $("leaderNote");
-    if (note) note.textContent = "Scores are tier-weighted means of per-task solved rates. ± is an approximate binomial standard error; models whose bars overlap are marked ≈ tied. Budget/timeout tries count as unsolved; auth/quota/crash/cancelled tries are not-run and excluded.";
+    if (note) note.textContent = "± is an approximate binomial standard error on this tier's attempts; models within each other's error are marked ≈ tied. Budget/timeout tries count as unsolved; auth/quota/crash/cancelled tries are not-run and excluded.";
   }
 
   function renderTasks() {
@@ -383,7 +373,6 @@
       svg.appendChild(txt);
       ring.appendChild(svg);
       card.appendChild(ring);
-      card.appendChild(bar(pctVal));
       var tiers = el("div", "tier-bars");
       TIERS.forEach(function (t) {
         var pt = m.perTier && m.perTier[t];
@@ -394,16 +383,6 @@
         tiers.appendChild(cell);
       });
       card.appendChild(tiers);
-      var dims = el("div", "dim-bars");
-      Object.keys(m.dimensions || {}).forEach(function (name) {
-        var d = m.dimensions[name];
-        var cell = el("div", "tier-bar");
-        cell.appendChild(el("span", "tier-name", name));
-        cell.appendChild(bar(isNum(d && d.rate) ? d.rate : null));
-        cell.appendChild(el("span", "tier-val", d ? pct(d.rate) : "—"));
-        dims.appendChild(cell);
-      });
-      if (Object.keys(m.dimensions || {}).length) card.appendChild(dims);
       card.appendChild(el("div", "task-meta", "Counted " + int(m.counted) + " · Median solve " + dur(m.medianSolveMs) + " · Tokens/correct " + int(m.tokensPerCorrect)));
       var open = function () { openModelDrawer(m.id); };
       card.addEventListener("click", open);
@@ -559,15 +538,24 @@
 
   function showError(msg) {
     setText("generatedAt", msg || "Could not load data.json.");
-    ["leaderboard", "taskGrid", "modelGrid", "compareTable"].forEach(function (id) {
+    ["leaderboardRows", "taskGrid", "modelGrid", "compareTable"].forEach(function (id) {
       var e = $(id); if (e) emptyMsg(e, "Data could not be loaded. Please try again later.");
     });
   }
 
   function bind() {
-    ["tierFilter", "sortBy"].forEach(function (id) {
-      var e = $(id); if (e) e.addEventListener("change", renderLeaderboard);
+    document.querySelectorAll(".tier-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeTier = btn.getAttribute("data-tier") || "hard";
+        document.querySelectorAll(".tier-tab").forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        renderLeaderboard();
+      });
     });
+    var sortEl = $("sortBy"); if (sortEl) sortEl.addEventListener("change", renderLeaderboard);
     var hide = $("hideSynthetic"); if (hide) hide.addEventListener("change", renderLeaderboard);
     var ts = $("taskSearch"); if (ts) ts.addEventListener("input", renderTasks);
     var tt = $("taskTier"); if (tt) tt.addEventListener("change", renderTasks);

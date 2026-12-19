@@ -42,7 +42,7 @@
         <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
         <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
         <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
-        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Tasks</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Active tasks</p></div>
       </div>
       <div class="hero-ctas">
         <a class="btn btn-primary" href="#leaderboard">See the leaderboard</a>
@@ -58,30 +58,28 @@
     <div class="section-inner">
       <p class="eyebrow">Leaderboard</p>
       <h2 id="leaderboard-heading">Scores, with the evidence attached</h2>
-      <p class="section-lede">Tier-weighted: the mean of per-tier means, so a model that only attempted easy tasks cannot ride one tier. <span id="leaderNote">Loading…</span></p>
+      <p class="section-lede">One board per difficulty. Each score is the mean of per-task solved rates <em>within that tier</em> — easy tasks can't pad a hard score. <span id="leaderNote">Loading…</span></p>
       <div class="controls" role="group" aria-label="Leaderboard controls">
-        <label class="control">Tier
-          <select id="tierFilter" aria-label="Filter by tier">
-            <option value="all">All tiers</option>
-            <option value="basic">Basic</option>
-            <option value="standard">Standard</option>
-            <option value="hard">Hard</option>
-          </select>
-        </label>
+        <div class="tier-tabs" role="tablist" aria-label="Difficulty">
+          <button type="button" class="tier-tab is-active" role="tab" aria-selected="true" data-tier="hard">Hard</button>
+          <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="standard">Standard</button>
+          <button type="button" class="tier-tab" role="tab" aria-selected="false" data-tier="basic">Basic</button>
+        </div>
         <label class="control">Sort by
           <select id="sortBy" aria-label="Sort leaderboard by">
             <option value="score">Score</option>
-            <option value="hard">Hard-tier score</option>
             <option value="fast">Fastest median solve</option>
             <option value="cost">Cheapest per correct</option>
+            <option value="attempts">Most attempts</option>
           </select>
         </label>
-        <label class="check"><input type="checkbox" id="hideSynthetic"> Hide synthetic controls</label>
+        <label class="check"><input type="checkbox" id="hideSynthetic" checked> Hide synthetic controls</label>
       </div>
-      <div id="leaderboard" class="leaderboard" aria-live="polite" aria-label="Leaderboard results">
+      <div class="board-head" aria-hidden="true"><span></span><span>Model</span><span>Score</span><span>Attempts</span><span>Median solve</span><span>Tokens / correct</span><span>Cost / correct</span></div>
+      <div id="leaderboardRows" class="leaderboard" aria-live="polite" aria-label="Leaderboard results">
         <p class="placeholder">Loading leaderboard… Scores appear here once data is ready.</p>
       </div>
-      <p id="leaderboardEmpty" class="empty" hidden>No models match these filters. Try a different tier or show synthetic controls.</p>
+      <p id="leaderboardEmpty" class="empty" hidden>No models have counted attempts on this tier yet. Try another tier or show synthetic controls.</p>
     </div>
   </section>
 
