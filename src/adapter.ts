@@ -71,7 +71,9 @@ export async function runAgent(root: string, modelConfig: ModelConfig, task: Tas
     toolExecution: 'sequential',
     shouldStopAfterTurn: () => trial.turns >= options.maxTurns || trial.trace.length >= limit || signal.aborted,
     streamFn: (m, context, opt) => models.streamSimple(m, context, {
-      ...opt, maxTokens: options.maxTokens, cacheRetention: options.cache ? 'short' : 'none', transport: 'sse', maxRetries: 0,
+      ...opt, maxTokens: options.maxTokens, cacheRetention: options.cache ? 'short' : 'none', transport: 'sse',
+      // llama-server closes idle keep-alive sockets after 5 s; a long in-process tool blocks the loop past that, so the next request can go out on a closed socket.
+      maxRetries: modelConfig.provider === 'local' ? 1 : 0,
       timeoutMs: options.timeout * 1000, maxRetryDelayMs: 1,
       onResponse: response => {
         httpStatus = response.status;

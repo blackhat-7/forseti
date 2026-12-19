@@ -1,7 +1,7 @@
 {
   "scheme": 2,
-  "harness": "de9cb9ac26aec030953e94558f0a540e0d4827380e56a2d3aad183e203c25eab",
-  "grading": "61da095c15ca8362808d56546599d65dfeee83713c7f5f79b3eebfa37cdee7c7",
+  "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
+  "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
   "files": [
     "adapter.ts",
     "auth.ts",
@@ -30,7 +30,7 @@
     "types.ts",
     "world.ts"
   ],
-  "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
+  "note": "Local models retry a dropped connection once: llama-server closes idle sockets after 5 s and a long in-process tool can make the next request reuse a closed socket",
   "equivalent": [
     {
       "was": "e9ef57a27baa290ca498be82e674e01d1fafb18b95b0ccbf4655d8f8d80d1404",
@@ -84,6 +84,13 @@
       "grading": "61da095c15ca8362808d56546599d65dfeee83713c7f5f79b3eebfa37cdee7c7",
       "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
       "date": "2026-11-10"
+    },
+    {
+      "version": 4,
+      "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
+      "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
+      "note": "Local models retry a dropped connection once: llama-server closes idle sockets after 5 s and a long in-process tool can make the next request reuse a closed socket",
+      "date": "2026-12-19"
     }
   ]
 }

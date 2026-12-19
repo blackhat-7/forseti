@@ -229,7 +229,16 @@
       "provider": "local",
       "model": "qwen4-35b-a3b",
       "auth": "none",
-      "enabled": false,
+      "enabled": true,
+      "thinking": "high"
+    },
+    {
+      "id": "local-muse-glimmer15",
+      "label": "Muse Glimmer 1.5 INT4 (llama.cpp muse-turbo, muse-glimmer15) · local",
+      "provider": "local",
+      "model": "muse-glimmer15",
+      "auth": "none",
+      "enabled": true,
       "thinking": "high"
     },
     {
