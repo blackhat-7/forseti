@@ -79,6 +79,9 @@
     parent.appendChild(el("p", "empty", text));
   }
   function setText(id, text) { var e = $(id); if (e) e.textContent = text; }
+  // Where a harness sub-line follows, the title's "· via Claude Code" / "· local"
+  // suffix repeats it; show the bare model name there.
+  function shortLabel(m) { return String(m.label || m.id || "").replace(/\s*·\s*(via Claude Code|local)$/i, ""); }
 
   var data = null;
   var compare = []; // model ids, max 4
@@ -163,7 +166,7 @@
       row.appendChild(el("span", "rank", NF.format(idx + 1)));
       var name = el("div", "leader-name");
       var titleRow = el("div", "leader-title");
-      titleRow.appendChild(el("strong", null, m.label || m.id || "Unknown model"));
+      titleRow.appendChild(el("strong", null, shortLabel(m) || "Unknown model"));
       if (tiedWith(m)) titleRow.appendChild(chip("≈ tied"));
       if (m.synthetic) titleRow.appendChild(chip("synthetic"));
       if (tierAttempts(m, activeTier) < 10) titleRow.appendChild(chip("thin evidence"));
@@ -288,8 +291,8 @@
     list.forEach(function (m) {
       var card = el("article", "model-card"); card.tabIndex = 0; card.setAttribute("role", "button");
       card.setAttribute("data-model-id", m.id || "");
-      card.appendChild(el("h3", null, m.label || m.id || "Unknown model"));
-      card.appendChild(el("div", "leader-sub", [m.provider, m.harness, m.auth, m.thinking].filter(Boolean).join(" · ") || "—"));
+      card.appendChild(el("h3", null, shortLabel(m) || "Unknown model"));
+      card.appendChild(el("div", "leader-sub", [m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
       // Score ring (SVG) with text fallback via aria-label; bar as backup visual.
       var ring = document.createElement("div"); ring.className = "score-ring";
       var pctVal = isNum(m.score) ? m.score : null;
