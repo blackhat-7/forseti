@@ -53,12 +53,28 @@ for (const dir of runDirs) {
   try {
     const run = readJson(file);
     if (!run || typeof run !== 'object' || !Array.isArray(run.trials) || !Array.isArray(run.models)) throw new Error('unexpected shape');
+    run.__dir = dir;
     runs.push(run);
   } catch (err) {
     console.error(`warning: skipping unreadable run ${file}: ${err.message}`);
   }
 }
 runs.sort((a, b) => String(a.created ?? '').localeCompare(String(b.created ?? '')));
+
+// A Claude Code alias (opus/sonnet/haiku) names whatever the CLI served; the
+// try's events.jsonl log names it, exactly as readRun extracts it for the TUI.
+// Split alias rows by the served model; trials with no log keep no name.
+for (const run of runs) {
+  const byModel = new Map((run.models ?? []).map((m) => [m.id, m]));
+  for (const trial of run.trials ?? []) {
+    const cfg = byModel.get(trial.model);
+    if (trial.served || !cfg || cfg.provider !== 'claude-code' || cfg.command) continue;
+    try {
+      const log = readFileSync(join('runs', run.__dir, 'trials', trial.id, 'events.jsonl'), 'utf8');
+      trial.served = /\\"model\\":\\"(claude-[a-z0-9-]+)\\"/.exec(log)?.[1];
+    } catch { /* no log, no name */ }
+  }
+}
 
 // Dedupe trials by id: later runs supersede earlier ones, and a counted try
 // always beats a not-run placeholder (provider_error/skipped) for the same id.
@@ -113,17 +129,29 @@ for (const run of runs) { // runs are ascending, so later writes win: latest con
 // Two kinds of config do not measure one identifiable model, so they stay out
 // of the published boards (run records keep them): wrappers (a `command`, e.g.
 // claude-local) run whatever the local server serves plus helper subagents, and
-// bare Claude Code family aliases (opus/sonnet/haiku) are resolved by the CLI at
-// run time with no version recorded in the trial.
+// alias trials whose log names no served model. Alias trials that do name one
+// split into their own row under the served model, as the TUI does.
 const FAMILY_ALIASES = new Set(['opus', 'sonnet', 'haiku']);
-const modelIds = [...new Set(deduped.filter(({ trial }) => inSuite(trial)).map(({ trial }) => trial.model))]
-  .filter((id) => {
-    const cfg = configById.get(id);
-    return !(cfg?.command?.length || (cfg?.provider === 'claude-code' && FAMILY_ALIASES.has(cfg.model)));
+const keyFor = ({ trial }) => {
+  const cfg = configById.get(trial.model);
+  return trial.served && cfg?.provider === 'claude-code' && trial.served !== cfg.model
+    ? `${trial.model}/${trial.served}` : trial.model;
+};
+const modelName = (id) => {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id;
+};
+const modelIds = [...new Set(deduped.filter(({ trial }) => inSuite(trial)).map(keyFor))]
+  .filter((key) => {
+    const cfg = configById.get(key.split('/')[0]);
+    if (cfg?.command?.length) return false;
+    // A bare alias key (no served model) is unidentifiable; a served key is not.
+    return !(cfg?.provider === 'claude-code' && FAMILY_ALIASES.has(cfg.model) && !key.includes('/'));
   });
-const models = modelIds.map((id) => {
-  const cfg = configById.get(id) ?? { id, label: id, provider: '', model: id, auth: '', thinking: '' };
-  const entries = deduped.filter(({ trial }) => trial.model === id && inSuite(trial));
+const models = modelIds.map((key) => {
+  const [baseId, served] = key.split('/');
+  const cfg = configById.get(baseId) ?? { id: baseId, label: baseId, provider: '', model: baseId, auth: '', thinking: '' };
+  const entries = deduped.filter(({ trial }) => keyFor({ trial }) === key && inSuite(trial));
   const trials = entries.map(({ trial }) => trial);
   const counted = trials.filter(isCounted);
   const solved = counted.filter(isSolved);
@@ -165,10 +193,10 @@ const models = modelIds.map((id) => {
   const created = entries.map(({ run }) => run.created).filter(Boolean).sort();
   const tokensOk = counted.every((t) => t.tokens && typeof t.tokens.input === 'number' && typeof t.tokens.output === 'number');
   return {
-    id,
-    label: stripHome(cfg.label ?? id),
+    id: key,
+    label: served ? `${modelName(served)} · via Claude Code` : stripHome(cfg.label ?? baseId),
     provider: cfg.provider ?? '',
-    model: stripHome(cfg.model ?? id),
+    model: stripHome(served ?? cfg.model ?? baseId),
     auth: cfg.auth ?? '',
     thinking: cfg.thinking ?? '',
     harness: harnessFor(cfg.provider),

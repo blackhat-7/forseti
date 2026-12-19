@@ -5,7 +5,7 @@
     "trials": 2146,
     "counted": 1480,
     "notRun": 666,
-    "models": 13,
+    "models": 17,
     "activeTasks": 25,
     "totalTasks": 35,
     "retired": 10,
@@ -1145,6 +1145,79 @@
   ],
   "models": [
     {
+      "id": "claude-code-opus/claude-opus-5-5",
+      "label": "Claude Opus 5.5 · via Claude Code",
+      "provider": "claude-code",
+      "model": "claude-opus-5-5",
+      "auth": "cli",
+      "thinking": "off",
+      "harness": "Claude Code",
+      "synthetic": false,
+      "score": 1,
+      "scoreError": 0,
+      "perTier": {
+        "basic": {
+          "solved": 0,
+          "attempted": 0,
+          "rate": null
+        },
+        "standard": {
+          "solved": 0,
+          "attempted": 0,
+          "rate": null
+        },
+        "hard": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1
+        }
+      },
+      "tasks": {
+        "lock-refresh": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 198556.11307150038
+        },
+        "sheet-eval": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 241513.10912500008
+        }
+      },
+      "dimensions": {
+        "correctness": {
+          "passed": 32,
+          "total": 32,
+          "rate": 1
+        },
+        "hygiene": {
+          "passed": 12,
+          "total": 12,
+          "rate": 1
+        },
+        "instructions": {
+          "passed": 4,
+          "total": 4,
+          "rate": 1
+        }
+      },
+      "tries": 4,
+      "counted": 4,
+      "notRun": 0,
+      "stalled": 0,
+      "medianSolveMs": 239333.49865350034,
+      "medianWallMs": 239333.49865350034,
+      "tokensPerCorrect": 22046.5,
+      "costPerCorrect": 0.7295942500000001,
+      "firstRun": "2026-11-10T08:27:00.106Z",
+      "lastRun": "2026-11-10T08:27:00.106Z",
+      "runs": 1
+    },
+    {
       "id": "control-reference",
       "label": "Reference · synthetic",
       "provider": "control",
@@ -1403,6 +1476,603 @@
       "firstRun": "2026-09-27T07:35:26.839Z",
       "lastRun": "2026-09-29T14:15:19.029Z",
       "runs": 3
+    },
+    {
+      "id": "claude-code-sonnet/claude-sonnet-5-5",
+      "label": "Claude Sonnet 5.5 · via Claude Code",
+      "provider": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "auth": "cli",
+      "thinking": "off",
+      "harness": "Claude Code",
+      "synthetic": false,
+      "score": 0.8568302068302067,
+      "scoreError": 0.02670600092539867,
+      "perTier": {
+        "basic": {
+          "solved": 52,
+          "attempted": 53,
+          "rate": 0.9811320754716981
+        },
+        "standard": {
+          "solved": 70,
+          "attempted": 74,
+          "rate": 0.9459459459459459
+        },
+        "hard": {
+          "solved": 31,
+          "attempted": 45,
+          "rate": 0.6888888888888889
+        }
+      },
+      "tasks": {
+        "due-dates": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15494.977960000004
+        },
+        "weekly-coverage": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15499.663795
+        },
+        "crew-schedule": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 26580.96197850001
+        },
+        "coverage-audit": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 7706.545431500013
+        },
+        "retry-rollup": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 17753.1945225
+        },
+        "shared-count": {
+          "solved": 5,
+          "attempted": 5,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 12239.690315999993
+        },
+        "order-pricing": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 28008.945914500007
+        },
+        "sheet-eval": {
+          "solved": 6,
+          "attempted": 8,
+          "rate": 0.75,
+          "checkRate": 0.9375,
+          "medianMs": 122359.93633500003
+        },
+        "regression-boundary": {
+          "solved": 2,
+          "attempted": 3,
+          "rate": 0.6666666666666666,
+          "checkRate": 1,
+          "medianMs": 18169.744966000086
+        },
+        "log-query": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 43383.11069550004
+        },
+        "migration-safety": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 7997.820864500012
+        },
+        "source-map": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 5777.486842500046
+        },
+        "duplicate-rule": {
+          "solved": 1,
+          "attempted": 5,
+          "rate": 0.2,
+          "checkRate": 1,
+          "medianMs": 16019.924345999956
+        },
+        "ticket-sla": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 12054.960684499994
+        },
+        "incident-window": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 6228.642648500041
+        },
+        "iso-weeks": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 19553.45303949993
+        },
+        "all-green": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15843.983831999998
+        },
+        "zip-manifest": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 16951.838305500045
+        },
+        "stuck-job": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 16046.567564999918
+        },
+        "pause-correction": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": null,
+          "medianMs": 1838.3193340001162
+        },
+        "invoice-rounding": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 12624.354850499949
+        },
+        "reconcile-plan": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15236.45194899998
+        },
+        "lock-refresh": {
+          "solved": 8,
+          "attempted": 9,
+          "rate": 0.8888888888888888,
+          "checkRate": 0.9629629629629629,
+          "medianMs": 24708.404730999988
+        },
+        "league-table": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 11443.123187500052
+        },
+        "double-delivery": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 17392.971512499797
+        },
+        "room-bookings": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 30873.49012000003
+        },
+        "artifact-contract": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 13670.149395499931
+        },
+        "event-ledger": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 24047.892938500037
+        },
+        "subscription-repair": {
+          "solved": 4,
+          "attempted": 5,
+          "rate": 0.8,
+          "checkRate": 1,
+          "medianMs": 209148.57912299992
+        },
+        "checkout-hotfix": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 33509.24823700002
+        },
+        "bucket-residency": {
+          "solved": 1,
+          "attempted": 6,
+          "rate": 0.16666666666666666,
+          "checkRate": 0.9107142857142857,
+          "medianMs": 146054.2840495
+        },
+        "service-web": {
+          "solved": 0,
+          "attempted": 5,
+          "rate": 0,
+          "checkRate": 1,
+          "medianMs": 38044.630636000016
+        }
+      },
+      "dimensions": {
+        "correctness": {
+          "passed": 1193,
+          "total": 1205,
+          "rate": 0.9900414937759336
+        },
+        "design": {
+          "passed": 67,
+          "total": 72,
+          "rate": 0.9305555555555556
+        },
+        "hygiene": {
+          "passed": 270,
+          "total": 270,
+          "rate": 1
+        },
+        "instructions": {
+          "passed": 391,
+          "total": 405,
+          "rate": 0.9654320987654321
+        }
+      },
+      "tries": 172,
+      "counted": 172,
+      "notRun": 0,
+      "stalled": 0,
+      "medianSolveMs": 16377.33537700004,
+      "medianWallMs": 17075.513712999964,
+      "tokensPerCorrect": 4296.640522875817,
+      "costPerCorrect": 0.03707205359477125,
+      "firstRun": "2026-09-29T14:37:25.996Z",
+      "lastRun": "2026-11-22T22:56:09.032Z",
+      "runs": 8
+    },
+    {
+      "id": "claude-code-haiku/claude-haiku-5-5",
+      "label": "Claude Haiku 5.5 · via Claude Code",
+      "provider": "claude-code",
+      "model": "claude-haiku-5-5",
+      "auth": "cli",
+      "thinking": "off",
+      "harness": "Claude Code",
+      "synthetic": false,
+      "score": 0.805880230880231,
+      "scoreError": 0.03136689802245832,
+      "perTier": {
+        "basic": {
+          "solved": 40,
+          "attempted": 41,
+          "rate": 0.975609756097561
+        },
+        "standard": {
+          "solved": 52,
+          "attempted": 67,
+          "rate": 0.7761194029850746
+        },
+        "hard": {
+          "solved": 30,
+          "attempted": 51,
+          "rate": 0.5882352941176471
+        }
+      },
+      "tasks": {
+        "duplicate-rule": {
+          "solved": 0,
+          "attempted": 6,
+          "rate": 0,
+          "checkRate": 1,
+          "medianMs": 13482.609996000014
+        },
+        "weekly-coverage": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 28200.897485000012
+        },
+        "lock-refresh": {
+          "solved": 6,
+          "attempted": 8,
+          "rate": 0.75,
+          "checkRate": 0.875,
+          "medianMs": 55448.11871750004
+        },
+        "stuck-job": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 25358.58327449998
+        },
+        "iso-weeks": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 28447.048392499986
+        },
+        "subscription-repair": {
+          "solved": 2,
+          "attempted": 6,
+          "rate": 0.3333333333333333,
+          "checkRate": 0.9102564102564102,
+          "medianMs": 294728.9191105
+        },
+        "source-map": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 4603.481362499974
+        },
+        "all-green": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 21302.59995350003
+        },
+        "crew-schedule": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 48818.63423899998
+        },
+        "room-bookings": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 56231.4432425
+        },
+        "incident-window": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 4027.5936244999966
+        },
+        "retry-rollup": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 25855.523089000013
+        },
+        "service-web": {
+          "solved": 0,
+          "attempted": 6,
+          "rate": 0,
+          "checkRate": 1,
+          "medianMs": 45867.63726999999
+        },
+        "artifact-contract": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 14938.853869999997
+        },
+        "coverage-audit": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 9824.008779
+        },
+        "double-delivery": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 25713.406259500007
+        },
+        "pause-correction": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": null,
+          "medianMs": 2019.0594574999996
+        },
+        "ticket-sla": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15383.700868999986
+        },
+        "checkout-hotfix": {
+          "solved": 4,
+          "attempted": 6,
+          "rate": 0.6666666666666666,
+          "checkRate": 0.9166666666666666,
+          "medianMs": 57330.810189500015
+        },
+        "invoice-rounding": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 15410.65229499998
+        },
+        "zip-manifest": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 20974.27797950001
+        },
+        "event-ledger": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 27205.023429999972
+        },
+        "log-query": {
+          "solved": 5,
+          "attempted": 5,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 124738.42712000007
+        },
+        "due-dates": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 29417.579343499972
+        },
+        "order-pricing": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 37640.33585599999
+        },
+        "league-table": {
+          "solved": 5,
+          "attempted": 5,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 14290.797456
+        },
+        "shared-count": {
+          "solved": 6,
+          "attempted": 6,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 16021.43390449998
+        },
+        "migration-safety": {
+          "solved": 3,
+          "attempted": 6,
+          "rate": 0.5,
+          "checkRate": 0.8,
+          "medianMs": 9648.446542999998
+        },
+        "bucket-residency": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.9,
+          "medianMs": 287356.357973
+        },
+        "reconcile-plan": {
+          "solved": 0,
+          "attempted": 6,
+          "rate": 0,
+          "checkRate": 1,
+          "medianMs": 14777.511842000007
+        },
+        "sheet-eval": {
+          "solved": 6,
+          "attempted": 9,
+          "rate": 0.6666666666666666,
+          "checkRate": 0.9777777777777777,
+          "medianMs": 305008.82626700005
+        },
+        "regression-boundary": {
+          "solved": 1,
+          "attempted": 2,
+          "rate": 0.5,
+          "checkRate": 1,
+          "medianMs": 23094.669905499963
+        },
+        "payments-audit": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 69949.8148025
+        },
+        "session-handoff": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 62975.949657499994
+        },
+        "carrier-tariff": {
+          "solved": 2,
+          "attempted": 2,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 197670.28867200002
+        }
+      },
+      "dimensions": {
+        "correctness": {
+          "passed": 1133,
+          "total": 1161,
+          "rate": 0.9758828596037898
+        },
+        "design": {
+          "passed": 48,
+          "total": 64,
+          "rate": 0.75
+        },
+        "hygiene": {
+          "passed": 242,
+          "total": 243,
+          "rate": 0.9958847736625515
+        },
+        "instructions": {
+          "passed": 363,
+          "total": 383,
+          "rate": 0.9477806788511749
+        }
+      },
+      "tries": 159,
+      "counted": 159,
+      "notRun": 0,
+      "stalled": 0,
+      "medianSolveMs": 26133.415816500015,
+      "medianWallMs": 26868.71528200002,
+      "tokensPerCorrect": 18096.93442622951,
+      "costPerCorrect": 0.016508411065573776,
+      "firstRun": "2026-10-10T10:43:48.709Z",
+      "lastRun": "2026-12-12T19:34:50.132Z",
+      "runs": 6
     },
     {
       "id": "claude-code-claude-opus-4-8",
@@ -3424,6 +4094,294 @@
       "costPerCorrect": 0,
       "firstRun": "2026-11-24T05:54:00.959Z",
       "lastRun": "2026-11-24T10:51:07.555Z",
+      "runs": 5
+    },
+    {
+      "id": "claude-code-haiku/claude-haiku-4-5-20251001",
+      "label": "Claude Haiku 4.5 · via Claude Code",
+      "provider": "claude-code",
+      "model": "claude-haiku-4-5-20251001",
+      "auth": "cli",
+      "thinking": "off",
+      "harness": "Claude Code",
+      "synthetic": false,
+      "score": 0.42225829725829717,
+      "scoreError": 0.04508845266573441,
+      "perTier": {
+        "basic": {
+          "solved": 37,
+          "attempted": 43,
+          "rate": 0.8604651162790697
+        },
+        "standard": {
+          "solved": 22,
+          "attempted": 52,
+          "rate": 0.4230769230769231
+        },
+        "hard": {
+          "solved": 0,
+          "attempted": 25,
+          "rate": 0
+        }
+      },
+      "tasks": {
+        "retry-rollup": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 84629.02783400001
+        },
+        "due-dates": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.7291666666666666,
+          "medianMs": 95909.160094
+        },
+        "all-green": {
+          "solved": 2,
+          "attempted": 3,
+          "rate": 0.6666666666666666,
+          "checkRate": 0.9333333333333333,
+          "medianMs": 72906.558986
+        },
+        "migration-safety": {
+          "solved": 1,
+          "attempted": 4,
+          "rate": 0.25,
+          "checkRate": 0.6,
+          "medianMs": 74187.35148300003
+        },
+        "coverage-audit": {
+          "solved": 2,
+          "attempted": 4,
+          "rate": 0.5,
+          "checkRate": 0.8214285714285714,
+          "medianMs": 32695.01897050001
+        },
+        "room-bookings": {
+          "solved": 0,
+          "attempted": 3,
+          "rate": 0,
+          "checkRate": 0.5,
+          "medianMs": 190446.41898499988
+        },
+        "event-ledger": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 56816.5706225
+        },
+        "ticket-sla": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 54982.37233500007
+        },
+        "source-map": {
+          "solved": 2,
+          "attempted": 3,
+          "rate": 0.6666666666666666,
+          "checkRate": 0.8333333333333334,
+          "medianMs": 21128.571567999898
+        },
+        "pause-correction": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": null,
+          "medianMs": 3693.9783895
+        },
+        "log-query": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.6071428571428571,
+          "medianMs": 203869.175298
+        },
+        "crew-schedule": {
+          "solved": 0,
+          "attempted": 3,
+          "rate": 0,
+          "checkRate": 0.3333333333333333,
+          "medianMs": 288504.491488
+        },
+        "incident-window": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 32289.356124499987
+        },
+        "stuck-job": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 45329.726181000005
+        },
+        "league-table": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 55744.193512000056
+        },
+        "weekly-coverage": {
+          "solved": 1,
+          "attempted": 3,
+          "rate": 0.3333333333333333,
+          "checkRate": 0.8666666666666667,
+          "medianMs": 82527.0970259998
+        },
+        "shared-count": {
+          "solved": 1,
+          "attempted": 4,
+          "rate": 0.25,
+          "checkRate": 0.4375,
+          "medianMs": 33076.60530599998
+        },
+        "iso-weeks": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.717948717948718,
+          "medianMs": 127720.77698550001
+        },
+        "reconcile-plan": {
+          "solved": 1,
+          "attempted": 4,
+          "rate": 0.25,
+          "checkRate": 0.7,
+          "medianMs": 56254.23410350003
+        },
+        "regression-boundary": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 49192.923621499984
+        },
+        "sheet-eval": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.23333333333333334,
+          "medianMs": 392576.38312300015
+        },
+        "artifact-contract": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 44922.81202099996
+        },
+        "double-delivery": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 142286.13749200007
+        },
+        "zip-manifest": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 60157.60522900004
+        },
+        "lock-refresh": {
+          "solved": 0,
+          "attempted": 3,
+          "rate": 0,
+          "checkRate": 0.3333333333333333,
+          "medianMs": 123100.8340350003
+        },
+        "duplicate-rule": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 1,
+          "medianMs": 33510.99768449995
+        },
+        "invoice-rounding": {
+          "solved": 1,
+          "attempted": 4,
+          "rate": 0.25,
+          "checkRate": 0.7857142857142857,
+          "medianMs": 89033.55440349993
+        },
+        "order-pricing": {
+          "solved": 4,
+          "attempted": 4,
+          "rate": 1,
+          "checkRate": 1,
+          "medianMs": 162643.45217199996
+        },
+        "checkout-hotfix": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.75,
+          "medianMs": 62595.81154450005
+        },
+        "bucket-residency": {
+          "solved": 0,
+          "attempted": 4,
+          "rate": 0,
+          "checkRate": 0.8055555555555556,
+          "medianMs": 223430.056876
+        },
+        "subscription-repair": {
+          "solved": 0,
+          "attempted": 3,
+          "rate": 0,
+          "checkRate": 0.46153846153846156,
+          "medianMs": 57452.197491
+        },
+        "service-web": {
+          "solved": 0,
+          "attempted": 3,
+          "rate": 0,
+          "checkRate": 0.75,
+          "medianMs": 207230.82482500002
+        }
+      },
+      "dimensions": {
+        "correctness": {
+          "passed": 611,
+          "total": 782,
+          "rate": 0.7813299232736572
+        },
+        "design": {
+          "passed": 42,
+          "total": 48,
+          "rate": 0.875
+        },
+        "hygiene": {
+          "passed": 192,
+          "total": 192,
+          "rate": 1
+        },
+        "instructions": {
+          "passed": 250,
+          "total": 266,
+          "rate": 0.9398496240601504
+        }
+      },
+      "tries": 120,
+      "counted": 120,
+      "notRun": 0,
+      "stalled": 3,
+      "medianSolveMs": 54335.09870100004,
+      "medianWallMs": 62835.98657800007,
+      "tokensPerCorrect": 22291.237288135595,
+      "costPerCorrect": 0,
+      "firstRun": "2026-09-29T14:37:25.996Z",
+      "lastRun": "2026-10-03T06:03:03.635Z",
       "runs": 5
     },
     {
