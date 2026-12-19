@@ -110,7 +110,11 @@ const configById = new Map((forseti.models ?? []).map((m) => [m.id, m]));
 for (const run of runs) { // runs are ascending, so later writes win: latest config.
   for (const m of run.models ?? []) if (m && m.id) configById.set(m.id, m);
 }
-const modelIds = [...new Set(deduped.filter(({ trial }) => inSuite(trial)).map(({ trial }) => trial.model))];
+// Wrapper configs (a `command`, e.g. claude-local) run whatever the local server
+// serves plus helper subagents, so a row would not measure one identifiable
+// model. Run records keep them; the published boards do not.
+const modelIds = [...new Set(deduped.filter(({ trial }) => inSuite(trial)).map(({ trial }) => trial.model))]
+  .filter((id) => !(configById.get(id)?.command?.length));
 const models = modelIds.map((id) => {
   const cfg = configById.get(id) ?? { id, label: id, provider: '', model: id, auth: '', thinking: '' };
   const entries = deduped.filter(({ trial }) => trial.model === id && inSuite(trial));
