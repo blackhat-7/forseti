@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Forseti — an evidence-first LLM benchmark. Real tasks, hidden checks, honest numbers.">
+<meta name="color-scheme" content="dark">
+<title>Forseti — Evidence-first LLM benchmark</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="nav" role="banner">
+  <div class="nav-inner">
+    <a class="logo" href="#hero" aria-label="Forseti home">FORSETI</a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#leaderboard">Leaderboard</a>
+      <a href="#tasks">Tasks</a>
+      <a href="#models">Models</a>
+      <a href="#how">How it works</a>
+      <a href="#runs">Runs</a>
+    </nav>
+    <p class="generated" aria-label="Data generated at">
+      <span class="generated-dot" aria-hidden="true"></span>
+      <span>Generated</span>
+      <span id="generatedAt">—</span>
+    </p>
+  </div>
+</header>
+
+<main id="main">
+  <!-- HERO -->
+  <section id="hero" class="hero" aria-labelledby="hero-heading">
+    <canvas id="hero-canvas" class="hero-canvas" aria-hidden="true"></canvas>
+    <div class="hero-grid-bg" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <p class="eyebrow">Evidence-first · Private verifiers · No vibes</p>
+      <h1 id="hero-heading">Real tasks.<br>Hidden checks.<br><span class="accent">Honest numbers.</span></h1>
+      <p class="tagline">Forseti runs small, real on-call tasks against real models under your own subscription logins — and grades them with deterministic checks the model never sees. If the evidence is weak, it says so. Auth failures, crashes and cancellations count as <em>not run</em>, never as failures.</p>
+      <div class="stat-grid" role="list" aria-label="Benchmark summary">
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Tasks</p></div>
+      </div>
+      <div class="hero-ctas">
+        <a class="btn btn-primary" href="#leaderboard">See the leaderboard</a>
+        <a class="btn btn-ghost" href="#how">How grading works</a>
+        <a class="btn btn-ghost" href="#tasks">Browse tasks</a>
+      </div>
+      <p class="hero-note">Small samples are not rankings. Every score shows its attempt count.</p>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section id="leaderboard" class="section" aria-labelledby="leaderboard-heading">
+    <div class="section-inner">
+      <p class="eyebrow">Leaderboard</p>
+      <h2 id="leaderboard-heading">Scores, with the evidence attached</h2>
+      <p class="section-lede">Tier-weighted: the mean of per-tier means, so a model that only attempted easy tasks cannot ride one tier. <span id="leaderNote">Loading…</span></p>
+      <div class="controls" role="group" aria-label="Leaderboard controls">
+        <label class="control">Tier
+          <select id="tierFilter" aria-label="Filter by tier">
+            <option value="all">All tiers</option>
+            <option value="basic">Basic</option>
+            <option value="standard">Standard</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+        <label class="control">Sort by
+          <select id="sortBy" aria-label="Sort leaderboard by">
+            <option value="score">Score</option>
+            <option value="hard">Hard-tier score</option>
+            <option value="fast">Fastest median solve</option>
+            <option value="cost">Cheapest per correct</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="hideSynthetic"> Hide synthetic controls</label>
+      </div>
+      <div id="leaderboard" class="leaderboard" aria-live="polite" aria-label="Leaderboard results">
+        <p class="placeholder">Loading leaderboard… Scores appear here once data is ready.</p>
+      </div>
+      <p id="leaderboardEmpty" class="empty" hidden>No models match these filters. Try a different tier or show synthetic controls.</p>
+    </div>
+  </section>
+
+  <!-- TASKS -->
+  <section id="tasks" class="section section-paper" aria-labelledby="tasks-heading">
+    <div class="section-inner">
+      <p class="eyebrow">Tasks</p>
+      <h2 id="tasks-heading">The suite, in public</h2>
+      <p class="section-lede">Prompts and fixtures are public. Verifiers are private — a model that reads this page learns nothing about how it will be graded.</p>
+      <div class="controls" role="group" aria-label="Task controls">
+        <label class="control control-grow">Search tasks
+          <input type="search" id="taskSearch" placeholder="Search title, tag or capability…" aria-label="Search tasks by title, tag or capability">
+        </label>
+        <label class="control">Tier
+          <select id="taskTier" aria-label="Filter tasks by tier">
+            <option value="all">All tiers</option>
+            <option value="basic">Basic</option>
+            <option value="standard">Standard</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+      </div>
+      <div id="taskGrid" class="task-grid" aria-live="polite" aria-label="Task list">
+        <p class="placeholder">Loading tasks…</p>
+      </div>
+      <aside id="taskDetail" class="detail-panel" aria-labelledby="taskDetailHeading" hidden>
+        <div class="detail-head">
+          <h3 id="taskDetailHeading">Task detail</h3>
+          <button type="button" id="taskDetailClose" class="btn btn-small" aria-label="Close task detail">Close ✕</button>
+        </div>
+        <div id="taskDetailBody"><p class="placeholder">Select a task to see its prompt and results.</p></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODELS -->
+  <section id="models" class="section" aria-labelledby="models-heading">
+    <div class="section-inner">
+      <p class="eyebrow">Models</p>
+      <h2 id="models-heading">Every model, every number</h2>
+      <p class="section-lede">Select a model for per-task rates, dimension breakdowns and timing. Synthetic controls are marked — they calibrate the harness, not the ranking.</p>
+      <div id="modelGrid" class="model-grid" aria-live="polite" aria-label="Model list">
+        <p class="placeholder">Loading models…</p>
+      </div>
+      <aside id="modelDrawer" class="drawer" aria-labelledby="modelDrawerHeading" hidden>
+        <div class="detail-head">
+          <h3 id="modelDrawerHeading">Model detail</h3>
+          <button type="button" id="modelDrawerClose" class="btn btn-small" aria-label="Close model detail">Close ✕</button>
+        </div>
+        <div id="modelDrawerBody"><p class="placeholder">Select a model to see its breakdown.</p></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- COMPARE -->
+  <section id="compare" class="section section-paper" aria-labelledby="compare-heading">
+    <div class="section-inner">
+      <p class="eyebrow">Compare</p>
+      <h2 id="compare-heading">Head to head</h2>
+      <p class="section-lede">Tick two or more models to compare scores, per-tier rates and cost side by side.</p>
+      <fieldset class="compare-picker">
+        <legend>Models to compare</legend>
+        <div id="compareList" class="compare-list">
+          <p class="placeholder">Loading models…</p>
+        </div>
+      </fieldset>
+      <div id="compareEmpty" class="empty">Tick at least two models above to build a comparison.</div>
+      <div class="table-wrap">
+        <table id="compareTable" aria-label="Model comparison">
+          <caption>Model comparison</caption>
+          <thead><tr><th scope="col">Metric</th><th scope="col">Model</th></tr></thead>
+          <tbody><tr><td colspan="2">No comparison yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section id="how" class="section" aria-labelledby="how-heading">
+    <div class="section-inner">
+      <p class="eyebrow">How it works</p>
+      <h2 id="how-heading">Built to be argued with</h2>
+      <div class="how-grid">
+        <article class="how-card">
+          <p class="how-num" aria-hidden="true">01</p>
+          <h3>Hidden checks</h3>
+          <p>Each task ships a public prompt and fixture. Grading runs private deterministic verifiers in a sandbox — never shown to the agent, never leaked into this site.</p>
+        </article>
+        <article class="how-card">
+          <p class="how-num" aria-hidden="true">02</p>
+          <h3>Honest numbers</h3>
+          <p>Auth, quota, crashes and cancellations are <strong>not-run</strong> and excluded from scores. Running out of a task's own turn or time budget is the model's failure and counts as unsolved. Attempt counts are shown everywhere.</p>
+        </article>
+        <article class="how-card">
+          <p class="how-num" aria-hidden="true">03</p>
+          <h3>Real on-call ops</h3>
+          <p>Tasks mirror real incident work: triage, evidence, root cause, safe fix. Small, verifiable, and judged on what a careful engineer would actually do.</p>
+        </article>
+      </div>
+      <div class="note-box">
+        <h3>Fingerprints &amp; honesty</h3>
+        <p>Any change to how a try runs or is graded changes a recorded fingerprint — submission changes rerun models; grading changes regrade without calling a model. Tiers: <span class="tier tier-basic">Basic</span> single-step, well-specified tasks · <span class="tier tier-standard">Standard</span> multi-step investigation · <span class="tier tier-hard">Hard</span> ambiguous, high-stakes, multi-hop work. Retired tasks stay visible, marked retired, and never count toward scores.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- RUNS -->
+  <section id="runs" class="section" aria-labelledby="runs-heading">
+    <div class="section-inner">
+      <p class="eyebrow">Runs</p>
+      <h2 id="runs-heading">Run history</h2>
+      <p class="section-lede">Raw run summaries. Aggregation excludes tasks no longer in the suite; run totals do not.</p>
+      <div class="table-wrap">
+        <table id="runsTable" aria-label="Run history">
+          <caption>Recent runs</caption>
+          <thead>
+            <tr><th scope="col">Run</th><th scope="col">Started</th><th scope="col">Status</th><th scope="col">Models</th><th scope="col">Tasks</th><th scope="col">Trials</th><th scope="col">Passed</th><th scope="col">Failed</th><th scope="col">Not run</th></tr>
+          </thead>
+          <tbody id="runsBody">
+            <tr><td colspan="9">Loading runs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="footer-inner">
+    <p class="logo footer-logo">FORSETI</p>
+    <p>Generated <span id="footerGenerated">—</span>. Data is generated locally from run records; no transcripts, traces or hidden answers are published.</p>
+    <p>Synthetic controls are excluded from the ranking by default — they calibrate the harness, they are not models.</p>
+    <p>Small samples are not rankings. Check attempt counts before quoting a score.</p>
+    <nav aria-label="Footer">
+      <a href="#leaderboard">Leaderboard</a> · <a href="#tasks">Tasks</a> · <a href="#models">Models</a> · <a href="#how">How it works</a> · <a href="#runs">Runs</a>
+    </nav>
+  </div>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -16,7 +16,8 @@
     "doctor": "node src/cli.ts doctor",
     "screenshot": "node tools/screenshot.ts",
     "fingerprint": "node src/cli.ts fingerprint",
-    "interview": "node src/cli.ts interview"
+    "interview": "node src/cli.ts interview",
+    "site": "node tools/build-site.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "0.85.1",
