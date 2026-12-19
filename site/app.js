@@ -168,7 +168,7 @@
       if (m.synthetic) titleRow.appendChild(chip("synthetic"));
       if (tierAttempts(m, activeTier) < 10) titleRow.appendChild(chip("thin evidence"));
       name.appendChild(titleRow);
-      name.appendChild(el("div", "leader-sub", [m.provider, m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
+      name.appendChild(el("div", "leader-sub", [m.harness, m.thinking].filter(Boolean).join(" · ") || "—"));
       row.appendChild(name);
       var score = tierScore(m, activeTier);
       var cell = el("div", "leader-score");
@@ -486,6 +486,11 @@
   }
 
   function bind() {
+    document.querySelectorAll(".nav-links a").forEach(function (a) {
+      a.addEventListener("click", function () {
+        document.querySelectorAll(".nav-links a").forEach(function (x) { x.classList.toggle("is-active", x === a); });
+      });
+    });
     document.querySelectorAll(".tier-tab").forEach(function (btn) {
       btn.addEventListener("click", function () {
         activeTier = btn.getAttribute("data-tier") || "hard";
