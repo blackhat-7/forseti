@@ -85,69 +85,6 @@
   var selectedTask = null;
   var selectedModel = null;
 
-  /* ---------------- Hero canvas ---------------- */
-  function initHero() {
-    var canvas = $("hero-canvas"); if (!canvas) return;
-    var ctx = canvas.getContext && canvas.getContext("2d"); if (!ctx) return;
-    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var pts = [], raf = null, running = false, w = 0, h = 0;
-
-    function resize() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var r = canvas.getBoundingClientRect();
-      w = Math.max(1, r.width); h = Math.max(1, r.height);
-      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      seed();
-    }
-    function seed() {
-      var n = Math.max(12, Math.min(90, Math.round((w * h) / 16000)));
-      pts = [];
-      for (var i = 0; i < n; i++) {
-        pts.push({ x: Math.random() * w, y: Math.random() * h,
-          vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35,
-          r: 1 + Math.random() * 1.6 });
-      }
-    }
-    function draw() {
-      ctx.clearRect(0, 0, w, h);
-      var i, j, a, b, dx, dy, d;
-      for (i = 0; i < pts.length; i++) {
-        a = pts[i];
-        a.x += a.vx; a.y += a.vy;
-        if (a.x < 0 || a.x > w) a.vx *= -1;
-        if (a.y < 0 || a.y > h) a.vy *= -1;
-        a.x = Math.max(0, Math.min(w, a.x)); a.y = Math.max(0, Math.min(h, a.y));
-        ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(140,170,255,0.7)"; ctx.fill();
-        for (j = i + 1; j < pts.length; j++) {
-          b = pts[j]; dx = a.x - b.x; dy = a.y - b.y; d = dx * dx + dy * dy;
-          if (d < 110 * 110) {
-            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = "rgba(140,170,255," + (0.22 * (1 - d / 12100)) + ")"; ctx.stroke();
-          }
-        }
-      }
-    }
-    function loop() { draw(); raf = requestAnimationFrame(loop); }
-    function start() {
-      if (reduced || running || document.hidden) return;
-      running = true; raf = requestAnimationFrame(loop);
-    }
-    function stop() {
-      running = false;
-      if (raf) cancelAnimationFrame(raf);
-      raf = null;
-    }
-    document.addEventListener("visibilitychange", function () { document.hidden ? stop() : start(); });
-    if (window.matchMedia) {
-      var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-      if (mq.addEventListener) mq.addEventListener("change", function (e) { e.matches ? stop() : start(); });
-    }
-    window.addEventListener("resize", function () { resize(); if (reduced) draw(); });
-    resize();
-    if (reduced) draw(); else start();
-  }
 
   /* ---------------- Rendering ---------------- */
   function renderStats() {
@@ -220,6 +157,9 @@
     list.forEach(function (m, idx) {
       var row = el("article", "leader-row");
       row.setAttribute("data-model-id", m.id || "");
+      row.setAttribute("tabindex", "0");
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", "Open details for " + (m.label || m.id || "model"));
       row.appendChild(el("span", "rank", NF.format(idx + 1)));
       var name = el("div", "leader-name");
       var titleRow = el("div", "leader-title");
@@ -554,10 +494,32 @@
           b.setAttribute("aria-selected", on ? "true" : "false");
         });
         renderLeaderboard();
+        notifyScene();
       });
     });
     var sortEl = $("sortBy"); if (sortEl) sortEl.addEventListener("change", renderLeaderboard);
-    var hide = $("hideSynthetic"); if (hide) hide.addEventListener("change", renderLeaderboard);
+    var hide = $("hideSynthetic"); if (hide) hide.addEventListener("change", function () { renderLeaderboard(); notifyScene(); });
+    // Keep the 3D field in step with the board, and rows openable like model cards.
+    var rows = $("leaderboardRows");
+    if (rows) {
+      rows.addEventListener("mouseover", function (e) {
+        var row = e.target.closest && e.target.closest(".leader-row");
+        window.dispatchEvent(new CustomEvent("forseti:highlight", { detail: row ? row.getAttribute("data-model-id") : null }));
+      });
+      rows.addEventListener("mouseout", function () {
+        window.dispatchEvent(new CustomEvent("forseti:highlight", { detail: null }));
+      });
+      rows.addEventListener("click", function (e) {
+        var row = e.target.closest && e.target.closest(".leader-row");
+        if (row) openModelDrawer(row.getAttribute("data-model-id"));
+      });
+      rows.addEventListener("keydown", function (e) {
+        if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("leader-row")) {
+          e.preventDefault(); openModelDrawer(e.target.getAttribute("data-model-id"));
+        }
+      });
+    }
+    window.addEventListener("forseti:select-model", function (e) { openModelDrawer(e.detail); });
     var ts = $("taskSearch"); if (ts) ts.addEventListener("input", renderTasks);
     var tt = $("taskTier"); if (tt) tt.addEventListener("change", renderTasks);
     var tc = $("taskDetailClose"); if (tc) tc.addEventListener("click", closeTaskDetail);
@@ -571,8 +533,13 @@
     });
   }
 
+  function notifyScene() {
+    window.dispatchEvent(new CustomEvent("forseti:board", {
+      detail: { tier: activeTier, hideSynthetic: !!($("hideSynthetic") && $("hideSynthetic").checked) }
+    }));
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
-    initHero();
     bind();
     fetch("data.json")
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -580,6 +547,7 @@
         if (!json || typeof json !== "object") throw new Error("Invalid data");
         data = json;
         renderAll();
+        notifyScene();
       })
       .catch(function () { showError(); });
   });

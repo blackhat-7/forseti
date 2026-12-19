@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="dark">
 <title>Forseti — Evidence-first LLM benchmark</title>
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -34,16 +35,31 @@
   <section id="leaderboard" class="top" aria-labelledby="leaderboard-heading">
     <div class="section-inner">
       <div class="top-head">
-        <div>
-          <h1 id="leaderboard-heading">Model leaderboard</h1>
-          <p class="top-sub">Real on-call tasks, graded by private deterministic checks. One board per difficulty; each score is the mean of per-task solved rates within that tier.</p>
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dash"></span>Evidence-first benchmark</p>
+          <h1 id="leaderboard-heading">Real tasks.<br>Hidden checks.<br><span class="accent-text">Honest numbers.</span></h1>
+          <p class="top-sub">Forseti runs real on-call work against models on your own subscription logins, then grades it with deterministic checks the model never sees. One board per difficulty — each score is the mean of per-task solved rates within that tier.</p>
         </div>
-        <div class="stat-grid" role="list" aria-label="Benchmark summary">
-          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
-          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
-          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
-          <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Active tasks</p></div>
+        <div class="scene-panel" id="scenePanel">
+          <div class="scene-head">
+            <span class="scene-title">The field, in 3D</span>
+            <span class="scene-hint">Drag to orbit · hover a model · click for detail</span>
+          </div>
+          <div class="scene-wrap">
+            <canvas id="sceneCanvas" aria-label="3D chart of models by score, solve speed and cost per correct answer"></canvas>
+            <div class="scene-tip" id="sceneTip" hidden></div>
+          </div>
+          <p class="scene-fallback" id="sceneFallback" hidden>3D view unavailable — the leaderboard below has the same numbers.</p>
+          <div class="scene-axes" aria-hidden="true">
+            <span><b>X</b> score →</span><span><b>Y</b> faster ↑</span><span><b>Z</b> cheaper toward you</span><span><b>Size</b> attempts</span>
+          </div>
         </div>
+      </div>
+      <div class="stat-grid" role="list" aria-label="Benchmark summary">
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-runs">—</p><p class="stat-label">Runs</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-trials">—</p><p class="stat-label">Trials</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-models">—</p><p class="stat-label">Models</p></div>
+        <div class="stat-tile" role="listitem"><p class="stat-value" id="stat-tasks">—</p><p class="stat-label">Active tasks</p></div>
       </div>
       <div class="controls" role="group" aria-label="Leaderboard controls">
         <div class="tier-tabs" role="tablist" aria-label="Difficulty">
@@ -207,5 +223,6 @@
   </div>
 </footer>
 <script src="app.js"></script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>
