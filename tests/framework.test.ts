@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { createModels, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, getSupportedThinkingLevels } from '@earendil-works/pi-ai';
 import { App } from '../src/app.ts';
+import { taskBudget } from '../src/budget.ts';
 import { authInfo, catalogModels, validateCredential } from '../src/auth.ts';
 import { failureStatus, runAgent, safeError, taskTools, toolLimit } from '../src/adapter.ts';
 import { createHandler, MCP_ALLOWED } from '../src/mcpserver.ts';
@@ -714,7 +715,7 @@ test('a grading change regrades saved tries from their files and never calls a m
 });
 
 /** The standard OpenAI-compatible surface and nothing else: `GET /v1/models`, streamed `POST /v1/chat/completions`. */
-async function fakeLocalServer() {
+async function fakeLocalServer(delay = 0) {
   const requests: { path: string; body?: Record<string, unknown>; auth?: string }[] = [];
   const server = createServer((req, res) => {
     let raw = '';
@@ -726,7 +727,8 @@ async function fakeLocalServer() {
       if (req.url === '/v1/chat/completions') {
         res.setHeader('content-type', 'text/event-stream');
         const chunk = (delta: object, finish: string | null, usage?: object) => `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: body!.model, choices: [{ index: 0, delta, finish_reason: finish }], ...(usage ? { usage } : {}) })}\n\n`;
-        res.end(chunk({ role: 'assistant', content: 'Done' }, null) + chunk({}, 'stop', { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 }) + 'data: [DONE]\n\n');
+        const send = () => res.end(chunk({ role: 'assistant', content: 'Done' }, null) + chunk({}, 'stop', { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 }) + 'data: [DONE]\n\n');
+        if (delay) setTimeout(send, delay); else send();
         return;
       }
       res.statusCode = 404; res.end();
@@ -800,6 +802,30 @@ test('a local OpenAI-compatible server runs through the Pi adapter with no crede
     assert.equal(run.environment.agent, 'pi', 'a local model is a Pi-adapter model and pools with the others');
     assert.equal(laneOf({ ...added, id: 'cc', provider: 'claude-code' }), 'claude-code', 'a Claude model beside it runs in its own lane');
   } finally { server.close(); }
+});
+
+test('the time budget stops a running provider and excludes grading time', async () => {
+  const server = await fakeLocalServer(1500);
+  try {
+    const dir = workspace(), config = cfg();
+    const model: ModelConfig = { id: 'local-tiny', label: 'Tiny', provider: LOCAL, model: '/models/tiny-q4.gguf', auth: 'none', enabled: true, thinking: 'off' };
+    config.models.push(model);
+    config.local = { url: server.url };
+    const options = { ...DEFAULT_OPTIONS, repeat: 1, models: [model.id], tests: [task.id], timeout: 1 };
+    const run = await runBenchmark(dir, config, options);
+    assert.equal(run.trials[0]!.status, 'timeout');
+    assert.equal(correctness(run.trials).rate, 0);
+    assert.equal(run.trials[0]!.checks.length, 0);
+  } finally { server.close(); }
+
+  const dir = workspace();
+  const graderPath = join(dir, 'suites/personal', task.grader);
+  const original = readFileSync(graderPath, 'utf8');
+  writeFileSync(graderPath, original.replace('export async function grade(', 'async function originalGrade(') +
+    '\nexport async function grade(ctx) { await new Promise(resolve => setTimeout(resolve, 1100)); return originalGrade(ctx); }\n');
+  const run = await runBenchmark(dir, cfg(), { ...DEFAULT_OPTIONS, models: ['control-reference'], tests: [task.id], repeat: 1, timeout: 1 });
+  assert.equal(run.trials[0]!.status, 'passed');
+  assert.ok(run.trials[0]!.gradeMs >= 1000);
 });
 
 test('the CLI lane gets the Pi lane\'s interpreter, sandboxed and budgeted the same way', async () => {
@@ -1016,10 +1042,10 @@ test('a try already on record under the same conditions is never run again', asy
     await assert.rejects(runBenchmark(dir, config, opts), /Nothing to run/);
     assert.equal((await runBenchmark(dir, config, { ...opts, repeat: 2 })).planned, 1, 'only the missing second try');
     assert.equal((await runBenchmark(dir, config, { ...opts, fresh: true })).planned, 1, '--fresh runs it anyway');
-    // Changed on purpose: the model never sees its limits, so a try that finished inside them stands
-    // under higher ones. Only lower limits, which might have cut it short, make it run again.
-    await assert.rejects(runBenchmark(dir, config, { ...opts, maxTurns: opts.maxTurns + 1 }), /Nothing to run/);
-    assert.equal((await runBenchmark(dir, config, { ...opts, maxTurns: opts.maxTurns - 1 })).planned, 1);
+    // A finished try stands under a higher deadline. A shorter one might have cut it short.
+    const seconds = taskBudget(opts, task).timeout;
+    await assert.rejects(runBenchmark(dir, config, { ...opts, timeout: seconds + 1 }), /Nothing to run/);
+    assert.equal((await runBenchmark(dir, config, { ...opts, timeout: seconds - 1 })).planned, 1);
   } finally { if (saved === undefined) delete process.env.CEREBRAS_API_KEY; else process.env.CEREBRAS_API_KEY = saved; }
 });
 
@@ -1071,6 +1097,28 @@ test('the leaderboard keeps only tries recorded under today\'s conditions', () =
   // The suite decides tiers and membership: a relabelled task moves, a removed one leaves.
   const now = leaderboard([older, newer], [{ ...suite[0]!, tier: 'standard' }], today)!;
   assert.deepEqual(now.tasks.map(t => [t.id, t.tier]), [['a', 'standard']]);
+});
+
+test('v3.1 uses the task deadline and does not cap turns or tool calls', async () => {
+  for (const [tier, secs] of [['basic', 120], ['standard', 300], ['hard', 600]] as const) {
+    assert.equal(taskBudget(DEFAULT_OPTIONS, { tier, turns: 100, timeout: 1800 }).timeout, secs);
+  }
+  assert.equal(taskBudget(DEFAULT_OPTIONS, { tier: 'hard', world: 'sim.mjs' }).timeout, 900);
+  assert.equal(taskBudget({ ...DEFAULT_OPTIONS, timeout: 30 }, { tier: 'hard' }).timeout, 30);
+  assert.ok(!claudeCodeArgs('sonnet', DEFAULT_OPTIONS.maxTurns).includes('--max-turns'));
+  const dir = temp(), provider = fauxProvider(), models = createModels();
+  models.setProvider(provider.provider);
+  const native = provider.getModel();
+  const model: ModelConfig = { id: 'fast', label: 'Fast', provider: native.provider, model: native.id, auth: 'none', enabled: true, thinking: 'off' };
+  provider.setResponses([
+    ...Array.from({ length: 70 }, () => fauxAssistantMessage([fauxToolCall('list_files', {})], { stopReason: 'toolUse' })),
+    fauxAssistantMessage([fauxText('Done')]),
+  ]);
+  const trial = blankTrial('fast', model, task, 1);
+  await runAgent(dir, model, task, taskBudget(DEFAULT_OPTIONS, task), trial, new AbortController().signal, () => {}, () => {}, models);
+  assert.equal(trial.status, 'passed');
+  assert.equal(trial.turns, 71);
+  assert.equal(trial.trace.length, 70);
 });
 
 test('raising a limit reruns only the tries it cut short', () => {
@@ -1225,6 +1273,8 @@ test('a change to how tries run starts a harness version; a grading change updat
   assert.deepEqual(v, [{ version: 1, harness: 'a', grading: 'g2', note: 'first', date: 'd1' }]);
   v = recordVersion(v, { harness: 'b', grading: 'g3', note: 'subagents allowed', date: 'd3' });
   assert.deepEqual(v.map(x => [x.version, x.harness, x.note]), [[1, 'a', 'first'], [2, 'b', 'subagents allowed']]);
+  const minor = recordVersion(v, { harness: 'c', grading: 'g3', note: 'time-based', date: 'd3' }, 2.1);
+  assert.deepEqual(minor.map(x => x.version), [1, 2, 2.1]);
 });
 
 test('a Claude Code alias is named by the exact model it served', () => {

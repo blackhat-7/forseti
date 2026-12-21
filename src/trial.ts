@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { authInfo, modelsFor } from './auth.ts';
+import { taskBudget } from './budget.ts';
+export { taskBudget } from './budget.ts';
 import { runAgent, safeError } from './adapter.ts';
 import { runClaudeCode } from './claudecode.ts';
 import { files, inside, localDir, put } from './files.ts';
@@ -19,10 +21,6 @@ export { applicableDimensions, rejectArtifacts, validateChecks, type Agent } fro
 export const laneOf = (model: ModelConfig): Agent => (model.provider === 'claude-code' ? 'claude-code' : 'pi');
 export function blankTrial(id: string, model: ModelConfig, task: Task, repetition: number, local = ''): Trial {
   return { id, model: model.id, task: task.id, repetition, status: 'passed', auth: authInfo(model, local), checks: [], wallMs: 0, modelMs: 0, toolMs: 0, gradeMs: 0, firstTokenMs: null, tokens: null, estimatedCost: null, trace: [], answer: '', files: {}, turns: 0 };
-}
-/** A task's own budget only ever raises the run's, so a big task is not censored by a default sized for small ones. */
-export function taskBudget(options: RunOptions, task: Task): RunOptions {
-  return { ...options, maxTurns: Math.max(options.maxTurns, task.turns ?? 0), timeout: Math.max(options.timeout, task.timeout ?? 0) };
 }
 /**
  * The try's stream as `live.jsonl` beside its workspace. Deltas are merged and written ten times a
@@ -82,12 +80,14 @@ export async function runTrial(ctx: TrialContext, job: Job, id: string): Promise
         baseline?: { files?: Record<string, string>; answer?: string; commands?: string[] | ((seed: number) => string[]) };
         review?: Review;
       };
-      deadline = setTimeout(() => controller.abort(), budget.timeout * 1000);
       // The Claude Code lane's estate lives in its tool server's process, which leaves its report here.
       const reportPath = inside(trialDir, 'world.json');
       const seed = worldSeed(job.repetition);
       if (worldModule) record({ type: 'world', seed });
       const world = worldModule && (control || agent === 'pi') ? await openWorld(worldModule, work, seed) : undefined;
+      if (signal.aborted) controller.abort();
+      const expires = performance.now() + budget.timeout * 1000;
+      deadline = setTimeout(() => controller.abort(), budget.timeout * 1000);
       if (control) {
         ctx.notify('applying synthetic control');
         const answer = job.model.model === 'reference' ? grader.reference : grader.baseline;
@@ -97,6 +97,9 @@ export async function runTrial(ctx: TrialContext, job: Job, id: string): Promise
         trial.answer = answer.answer ?? '';
       } else if (agent === 'claude-code') await runClaudeCode(work, trialDir, job.model, job.task, budget, trial, controller.signal, ctx.notify, record, live.emit, worldModule ? { module: worldModule, report: reportPath, seed } : undefined);
       else await runAgent(work, job.model, job.task, budget, trial, controller.signal, ctx.notify, record, modelsFor(job.model, ctx.local, ctx.contexts), live.emit, world);
+      if (performance.now() >= expires) controller.abort();
+      clearTimeout(deadline);
+      deadline = undefined;
       if (worldModule) trial.world = world ? world.report() : existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : (await openWorld(worldModule, work, seed)).report();
       if (controller.signal.aborted) {
         trial.status = signal.aborted ? 'cancelled' : 'timeout';
@@ -110,7 +113,7 @@ export async function runTrial(ctx: TrialContext, job: Job, id: string): Promise
         const grading = performance.now();
         const checks = await gradeSubmission(grader, trial, options.lane, control, agent, work, controller.signal);
         trial.gradeMs = performance.now() - grading;
-        if (controller.signal.aborted) { trial.status = signal.aborted ? 'cancelled' : 'timeout'; trial.error = 'Cancelled/deadline during grading'; }
+        if (signal.aborted) { trial.status = 'cancelled'; trial.error = 'Cancelled during grading'; }
         else { trial.checks = validateChecks(checks, applicableDimensions(job.task, options.lane, control, agent)); trial.status = trial.checks.every(c => c.passed) ? 'passed' : 'failed'; }
       }
       if (ctx.judge && ctx.judgeCall && job.task.dimensions.includes('design') && !controller.signal.aborted && ['passed', 'failed'].includes(trial.status)) {

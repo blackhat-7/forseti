@@ -32,11 +32,12 @@ const help = `FORSETI  ·  evidence-first LLM benchmarks
   npm start -- tests add ID --prompt 'Task' --expect '{"answer":42}'
   npm start -- tests enable|disable|remove|restore ID
   npm start -- run [--models ID,ID] [--tests ID,ID] [--repeat 2] [--seed 42]
-                  [--lane tools|prompt] [--timeout 900] [--turns 40] [--tokens 4096]
+                  [--lane tools|prompt] [--timeout SECONDS] [--tokens 4096]
+                  Default deadlines: basic 2m, standard 5m, hard 10m, simulated estate 15m.
                   [--allow-metered] [--no-cache] [--fresh] [--parallel N]
   npm start -- parallel N                     How many tries a run makes at once (default 1)
   npm start -- leaderboard                    Every comparable finished try, all runs
-  npm start -- leaderboard --version N        The same for an older harness version
+  npm start -- leaderboard --version N        The same for an older harness version (e.g. 3)
   npm start -- versions                       Harness versions and what changed in each
   npm start -- regrade                        Grade saved tries again by today's graders; calls no model
   npm start -- tells [RUN_ID]                 Where a model suspected an ops task's estate is not real
@@ -57,7 +58,7 @@ unknown billing unless explicitly allowed. Controls are synthetic, not LLMs.
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, strict: true, options: {
     help: { type: 'boolean', short: 'h' }, models: { type: 'string' }, tests: { type: 'string' }, repeat: { type: 'string' }, seed: { type: 'string' },
-    lane: { type: 'string' }, timeout: { type: 'string' }, turns: { type: 'string' }, tokens: { type: 'string' },
+    lane: { type: 'string' }, timeout: { type: 'string' }, tokens: { type: 'string' },
     version: { type: 'string' }, 'allow-metered': { type: 'boolean' }, 'no-cache': { type: 'boolean' }, fresh: { type: 'boolean' }, parallel: { type: 'string' }, auth: { type: 'string' }, prompt: { type: 'string' }, expect: { type: 'string' },
     parts: { type: 'string' }, probes: { type: 'string' }, judge: { type: 'string' }, mode: { type: 'string' },
   } });
@@ -67,6 +68,14 @@ async function main() {
   const app = new App(root);
   await app.refresh();
   const [command, action, id] = positionals;
+  if ((!command || command === 'tui' || (command === 'leaderboard' && !values.version)) && !app.leaderboard()) {
+    // Keep the last populated board visible while a new protocol has no results.
+    for (const version of harnessVersions(root).slice(0, -1).reverse()) {
+      app.version = version.version;
+      if (app.leaderboard()) break;
+      app.version = undefined;
+    }
+  }
   if (!command || command === 'tui') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.log(help); return; }
     // Prevent Pi TUI diagnostic logs from being redirected outside this workspace.
@@ -129,7 +138,7 @@ async function main() {
     const note = positionals.slice(1).join(' ').trim();
     if (!note) throw new Error('Say what changed: npm run fingerprint -- "what changed and why it matters"');
     const now = conditionsNow(root, app.config, DEFAULT_OPTIONS, 'any'), before = JSON.parse(readFileSync(join(root, 'fingerprint.lock'), 'utf8'));
-    const versions = recordVersion(before.versions ?? [], { harness: now.harnessHash, grading: now.gradingHash!, note, date: new Date().toISOString().slice(0, 10) });
+    const versions = recordVersion(before.versions ?? [], { harness: now.harnessHash, grading: now.gradingHash!, note, date: new Date().toISOString().slice(0, 10) }, values.version === undefined ? undefined : Number(values.version));
     atomicJson(root, 'fingerprint.lock', { scheme: SCHEME, harness: now.harnessHash, grading: now.gradingHash, files: Object.keys(harnessFiles(root)), gradingFiles: Object.keys(harnessFiles(root, gradeClosure)), note, ...(before.equivalent ? { equivalent: before.equivalent } : {}), versions });
     console.log(`Harness version ${versions.at(-1)!.version}.`);
     console.log(`Recorded harness ${now.harnessHash.slice(0, 12)}, grading ${now.gradingHash!.slice(0, 12)}. A new harness reruns tries when asked for; new grading only regrades them: npm start -- regrade.`); return;
@@ -186,7 +195,7 @@ async function main() {
     const options: RunOptions = { ...DEFAULT_OPTIONS, models: values.models?.split(','), tests: values.tests?.split(','),
       repeat: values.repeat === undefined ? DEFAULT_OPTIONS.repeat : Number(values.repeat), seed: values.seed === undefined ? DEFAULT_OPTIONS.seed : Number(values.seed),
       lane: (values.lane ?? DEFAULT_OPTIONS.lane) as RunOptions['lane'], timeout: values.timeout === undefined ? DEFAULT_OPTIONS.timeout : Number(values.timeout),
-      maxTurns: values.turns === undefined ? DEFAULT_OPTIONS.maxTurns : Number(values.turns), maxTokens: values.tokens === undefined ? DEFAULT_OPTIONS.maxTokens : Number(values.tokens), allowMetered: values['allow-metered'] ?? false, cache: !values['no-cache'], fresh: values.fresh ?? false,
+      maxTokens: values.tokens === undefined ? DEFAULT_OPTIONS.maxTokens : Number(values.tokens), allowMetered: values['allow-metered'] ?? false, cache: !values['no-cache'], fresh: values.fresh ?? false,
       parallel: values.parallel === undefined ? app.config.parallel ?? 1 : Number(values.parallel) };
     const controller = new AbortController();
     const cancel = () => { if (!controller.signal.aborted) console.error('Cancelling; saving partial results…'); controller.abort(); };

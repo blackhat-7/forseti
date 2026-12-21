@@ -28,9 +28,11 @@ export class App {
     this.now ??= conditionsNow(this.root, this.config, { ...DEFAULT_OPTIONS });
     const v = this.version === undefined ? undefined : harnessVersions(this.root).find(x => x.version === this.version);
     if (this.version !== undefined && !v) throw new Error(`No harness version ${this.version}. See npm start -- versions.`);
-    // An older version is today's conditions with the code that ran and graded its tries.
+    // Historical scores must still be read under their original default limits.
+    const options = v && v.version <= 3 ? { ...this.now.options, maxTurns: 40, timeout: 900 } : this.now.options;
+    const conditions = v ? { ...this.now, options, harnessHash: v.harness, gradingHash: v.grading } : this.now;
     const tasks = this.suite.tasks.filter(t => !this.config.removedTests.includes(t.id));
-    return leaderboard(this.runs, tasks, v ? { ...this.now, harnessHash: v.harness, gradingHash: v.grading } : this.now);
+    return leaderboard(this.runs, tasks, conditions);
   }
   async refresh(): Promise<void> {
     this.now = undefined;

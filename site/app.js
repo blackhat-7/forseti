@@ -554,7 +554,25 @@
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (json) {
         if (!json || typeof json !== "object") throw new Error("Invalid data");
-        data = json;
+        var versions = $("benchmarkVersion"), selected = new URLSearchParams(location.search).get("version");
+        var boards = json.boards || {};
+        var latest = Object.keys(boards).reverse().find(function (v) { return boards[v].models.some(function (m) { return !m.synthetic && m.counted > 0; }); }) || "legacy";
+        selected = selected === "legacy" || Object.hasOwn(boards, selected) ? selected : latest;
+        if (versions) {
+          Object.keys(boards).forEach(function (version) {
+            var option = document.createElement("option");
+            option.value = version;
+            option.textContent = "v" + version + " · time-based";
+            versions.appendChild(option);
+          });
+          versions.value = Object.hasOwn(boards, selected) ? selected : "legacy";
+          versions.addEventListener("change", function () {
+            var url = new URL(location.href);
+            url.searchParams.set("version", versions.value);
+            location.href = url.href;
+          });
+        }
+        data = Object.hasOwn(boards, selected) ? boards[selected] : json;
         renderAll();
         notifyScene();
       })

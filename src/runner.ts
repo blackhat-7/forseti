@@ -50,7 +50,7 @@ function claudeVersion(): string {
   return /versions\/([\d.]+)/.exec(binary)?.[1] ?? spawnSync(binary, ['--version'], { encoding: 'utf8' }).stdout.trim().split(/\s/)[0] ?? '';
 }
 function taskEntry(t: Task, contents: Record<string, string>): Run['tasks'][number] {
-  return { id: t.id, title: t.title, capabilities: t.capabilities, tier: t.tier, turns: t.turns, timeout: t.timeout, tools: t.tools, hash: taskFingerprint(t, contents), grading: taskGrading(t, contents) };
+  return { id: t.id, title: t.title, capabilities: t.capabilities, tier: t.tier, world: t.world, turns: t.turns, timeout: t.timeout, tools: t.tools, hash: taskFingerprint(t, contents), grading: taskGrading(t, contents) };
 }
 /**
  * The conditions a try would run under now, with these options: the code, every task in the suite
@@ -123,7 +123,7 @@ export async function runBenchmark(root: string, config: Config, options: RunOpt
     const auth = authInfo({ provider: judge.provider, auth: judge.auth });
     if (!auth.ready) throw new Error(`Reviewer ${judge.provider}/${judge.model}: ${auth.note}`);
     if (['metered', 'unknown'].includes(auth.billing) && !options.allowMetered) throw new Error(`Reviewer ${judge.provider}/${judge.model}: ${auth.billing} billing. Review costs and rerun with --allow-metered to consent. No calls made.`);
-    judgeCall = makeJudge(judge, options.timeout * 1000, localDir(root, '.state/judge'));
+    judgeCall = makeJudge(judge, 900 * 1000, localDir(root, '.state/judge'));
   }
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
   const locks = claim(root, models, id);
@@ -310,10 +310,12 @@ export type HarnessVersion = { version: number; harness: string; grading: string
 export function harnessVersions(root: string): HarnessVersion[] {
   try { return (JSON.parse(readFileSync(inside(root, 'fingerprint.lock'), 'utf8')) as { versions?: HarnessVersion[] }).versions ?? []; } catch { return []; }
 }
-export function recordVersion(versions: HarnessVersion[], next: Omit<HarnessVersion, 'version'>): HarnessVersion[] {
+export function recordVersion(versions: HarnessVersion[], next: Omit<HarnessVersion, 'version'>, version?: number): HarnessVersion[] {
   const last = versions.at(-1);
   if (last?.harness === next.harness) return [...versions.slice(0, -1), { ...last, grading: next.grading }];
-  return [...versions, { version: (last?.version ?? 0) + 1, ...next }];
+  const number = version ?? Math.floor(last?.version ?? 0) + 1;
+  if (!Number.isFinite(number) || number <= (last?.version ?? 0)) throw new Error('Harness version must increase');
+  return [...versions, { version: number, ...next }];
 }
 function equivalences(root: string): { was: string; harness: string; grading: string }[] {
   try { return (JSON.parse(readFileSync(inside(root, 'fingerprint.lock'), 'utf8')) as { equivalent?: { was: string; harness: string; grading: string }[] }).equivalent ?? []; } catch { return []; }

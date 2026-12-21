@@ -1,14 +1,13 @@
 import { clean, hash } from './files.ts';
+import { taskBudget, timeLabel } from './budget.ts';
 import { CAPABILITIES, DIMENSIONS, TIERS } from './config.ts';
 import { judgeIdentity } from './judge.ts';
 import type { Capability, Dimension, ModelConfig, Run, Task, Tier, Trial } from './types.ts';
 
 const usable = (t: Trial) => ['passed', 'failed'].includes(t.status);
 /**
- * Running out of turns or time is the model failing inside a budget sized for the task: every task
- * may declare its own `turns` and `timeout`, and the effective budget is the larger of the run's
- * and the task's. So a stall counts as an unsolved try. The provider or harness failing (auth,
- * quota, crash, cancellation) is still `not run` and never counts against a model.
+ * A stall counts as an unsolved try because the deadline is sized for the task.
+ * Provider or harness failures are excluded from scores. Historical runs may also stall on turns.
  */
 export const STALL: Trial['status'][] = ['budget', 'timeout'];
 export function stalled(trials: Trial[]): number {
@@ -298,10 +297,11 @@ export function conditionsKey(run: Pick<Run, 'tasks' | 'options' | 'environment'
   return hash({ task: task.hash, harness: run.harnessHash, lane: o.lane, cache: o.cache, judge: judgeIdentity(run.judge ?? null),
     platform: (e.os ?? '').split(' ').filter((_, i) => i !== 1).join(' '), python: e.python, pythonVersion: e.pythonVersion, proxy: e.proxyConfigured });
 }
-/** The turn and time limits a task's tries ran under: the run's, or the task's own where larger. */
+/** Effective limits for the protocol recorded in a run. */
 export function budget(run: Pick<Run, 'tasks' | 'options'>, taskId: string): { turns: number; timeout: number } {
   const task = run.tasks.find(t => t.id === taskId);
-  return { turns: Math.max(run.options.maxTurns, task?.turns ?? 0), timeout: Math.max(run.options.timeout, task?.timeout ?? 0) };
+  const effective = taskBudget(run.options, task ?? {});
+  return { turns: effective.maxTurns || Infinity, timeout: effective.timeout };
 }
 /**
  * Whether a recorded try stands as evidence under `now`'s limits. The model never sees its limits,
@@ -377,10 +377,10 @@ export function leaderboard(runs: Run[], suite: Pick<Task, 'id' | 'title' | 'tie
     tries.set(pair, n);
     trials.push({ ...t, model: id, repetition: n });
   }
-  const latest = newestFirst[0];
+  const latest = newestFirst.find(run => run.harnessHash === now.harnessHash);
   if (!latest || !trials.length) return null;
   const { agent: _, ...environment } = latest.environment;
-  return { ...latest, id: 'leaderboard', status: 'completed', environment, options: { ...latest.options, repeat: Math.max(...tries.values()) },
+  return { ...latest, id: 'leaderboard', status: 'completed', environment, options: { ...latest.options, timeout: now.options.timeout, maxTurns: now.options.maxTurns, repeat: Math.max(...tries.values()) },
     models: [...models.values()], planned: trials.length, trials,
     tasks: suite.flatMap(t => { const e = now.tasks.find(x => x.id === t.id); return e ? [{ ...e, title: t.title, tier: t.tier, capabilities: t.capabilities }] : []; }) };
 }
@@ -602,7 +602,7 @@ export function comparisonReport(runs: Run[]): string {
   if (groups.size > 1) lines.push('> **Not a controlled model comparison:** suite, selected tasks, harness, lane, settings or environment differ. Results are split into separate groups. Do not attribute cross-group differences to models. A prompt/tool lane change is an elicitation + harness ablation, not a pure model change.', '');
   for (const [key, group] of groups) {
     const first = group[0];
-    lines.push(`### Experiment ${key.slice(0, 12)} · ${first.options.lane} lane`, '', `Suite: \`${escape(first.suite)}\` · suite hash \`${first.suiteHash.slice(0, 12)}\` · harness \`${first.harnessHash.slice(0, 12)}\``, '', `Budgets: ${first.options.timeout}s/trial · ${first.options.maxTurns} turns · ${first.options.maxTokens} output tokens/turn · shuffle seed ${first.options.seed}. Pi ${first.environment.pi}. No client retries; prompt caching requested **${first.options.cache ? 'on (short retention)' : 'off'}**. Caching reuses the prefix KV state and does not change sampling, but it does lower repeated input cost and first-delta latency, so cached and uncached runs are never pooled. Provider determinism/cache behavior is not guaranteed.`, '');
+    lines.push(`### Experiment ${key.slice(0, 12)} · ${first.options.lane} lane`, '', `Suite: \`${escape(first.suite)}\` · suite hash \`${first.suiteHash.slice(0, 12)}\` · harness \`${first.harnessHash.slice(0, 12)}\``, '', `Budgets: ${first.options.timeout ? `${first.options.timeout}s/trial` : timeLabel(first.options)} · ${first.options.maxTurns || 'unlimited'} turns · ${first.options.maxTokens} output tokens/turn · shuffle seed ${first.options.seed}. Pi ${first.environment.pi}. No client retries; prompt caching requested **${first.options.cache ? 'on (short retention)' : 'off'}**. Caching reuses the prefix KV state and does not change sampling, but it does lower repeated input cost and first-delta latency, so cached and uncached runs are never pooled. Provider determinism/cache behavior is not guaranteed.`, '');
     const candidates = group.flatMap(run => run.models.map(model => ({ run, model, trials: run.trials.filter(t => t.model === model.id), label: `${model.label} / ${run.id.slice(11, 19)}` })));
     const hasControls = candidates.some(c => c.model.provider === 'control');
     if (hasControls) lines.push('> **Synthetic controls are fixture checks, not LLMs.** Their answers are supplied by the trusted runner. Do not compare their latency/tokens with real models.', '');
@@ -615,7 +615,7 @@ export function comparisonReport(runs: Run[]): string {
     }
     lines.push('#### Scores per run', '', `The headline is ${LABEL.solved}. ${weighting(first.tasks)}. Other signals stay separate: a formatting miss is not a wrong answer. The ${LABEL.hygiene} is a floor, not a score — valid Python, standard library only, no eval/exec — so it reads \`ok\` or names the failures instead of scoring a percentage nobody can lose.`, '',
       `**${LABEL.solved}** is the share of tasks a model got entirely right. ${weighting(first.tasks)}. **${LABEL.checks}** is the share of individual correctness checks it passed, averaged the same way — partial credit, for reading beside the headline and never instead of it. A task is done or it is not, so many checks passed beside few tasks solved means close but never complete, which is a different thing from cannot do it.`, '',
-      `**${LABEL.stalled}** counts tries that ran out of their turn or time budget while still working: at least ${first.options.maxTurns} turns and ${first.options.timeout}s, more where a task declares its own. They count as unsolved, because the budget is sized for the task.`, '',
+      `**${LABEL.stalled}** counts tries that ran out of their turn or time budget while still working: ${first.options.maxTurns ? `at least ${first.options.maxTurns} turns and ${first.options.timeout}s, more where a task declares its own` : `${timeLabel(first.options)}, unlimited turns`}. They count as unsolved, because the budget is sized for the task.`, '',
       '**±** is how far the headline would move if the same run happened again. A gap between two models smaller than the two errors combined is not a difference this run can see; the check below says which pairs clear it.', '',
       `| Model | ${LABEL.solved} | | ± | ${LABEL.checks} | ${LABEL.stalled} | ${LABEL.instructions} | ${LABEL.tools} | ${LABEL.design} | ${LABEL.hygiene} | Graded |`, '|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|');
     for (const s of cards) {

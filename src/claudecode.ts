@@ -66,7 +66,7 @@ export function claudeCodeArgs(model: string, maxTurns: number, mcpConfig = 'MCP
     '--permission-prompts', 'none',
     '--allowedTools', allowed,
     '--disallowedTools', CLAUDE_CODE_DENIED,
-    '--max-turns', String(maxTurns),
+    ...(maxTurns ? ['--max-turns', String(maxTurns)] : []),
   ];
 }
 
@@ -99,9 +99,21 @@ function runCli(command: string[], args: string[], prompt: string, cwd: string, 
   const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' };
   for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE']) delete env[key];
   return new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve, reject) => {
-    const child = spawn(command[0], [...command.slice(1), ...args, prompt], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (signal.aborted) { resolve({ stdout: '', stderr: '', code: null }); return; }
+    const child = spawn(command[0], [...command.slice(1), ...args, prompt], { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '', size = 0, pending = '';
-    const stop = () => child.kill('SIGTERM');
+    let killTimer: NodeJS.Timeout | undefined;
+    const kill = (sig: NodeJS.Signals) => {
+      if (!child.pid) return;
+      try { process.kill(-child.pid, sig); }
+      catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+    };
+    // A wrapper or tool server can keep the pipes open after the CLI exits.
+    const stop = () => {
+      if (killTimer) return;
+      kill('SIGTERM');
+      killTimer = setTimeout(() => kill('SIGKILL'), 2000);
+    };
     const timer = setTimeout(stop, timeoutMs);
     signal.addEventListener('abort', stop, { once: true });
     const consume = (data: Buffer, isError: boolean) => {
@@ -116,8 +128,13 @@ function runCli(command: string[], args: string[], prompt: string, cwd: string, 
     };
     child.stdout.on('data', (d: Buffer) => consume(d, false));
     child.stderr.on('data', (d: Buffer) => consume(d, true));
-    child.on('error', reject);
-    child.on('close', c => { if (pending) onLine(pending); clearTimeout(timer); signal.removeEventListener('abort', stop); resolve({ stdout: out, stderr: err, code: c }); });
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (killTimer) { clearTimeout(killTimer); kill('SIGKILL'); }
+      signal.removeEventListener('abort', stop);
+    };
+    child.on('error', e => { cleanup(); reject(e); });
+    child.on('close', c => { if (pending) onLine(pending); cleanup(); resolve({ stdout: out, stderr: err, code: c }); });
   });
 }
 
@@ -214,7 +231,7 @@ export async function runClaudeCode(
   const server = world ? TERMINAL.server : MCP_SERVER;
   writeFileSync(configPath, JSON.stringify({ mcpServers: { [server]: {
     command: process.execPath,
-    args: [fileURLToPath(new URL('mcpserver.ts', import.meta.url)), root, tracePath, ...(world ? [world.module, world.report, `--seed=${world.seed}`] : []), ...(task.tools ? [`--calls=${toolLimit(task)}`] : [])],
+    args: [fileURLToPath(new URL('mcpserver.ts', import.meta.url)), root, tracePath, ...(world ? [world.module, world.report, `--seed=${world.seed}`] : []), ...(options.maxTurns ? (task.tools ? [`--calls=${toolLimit(task)}`] : []) : ['--calls=Infinity'])],
     // The task's only way to run code: listed from the first turn, not behind ToolSearch.
     alwaysLoad: true,
   } } }), { mode: 0o600 });
@@ -256,7 +273,7 @@ export async function runClaudeCode(
     // Hitting --max-turns mid-tool-use exits 1 with no result message. That is the turn budget
     // running out, which censors the outcome exactly like a deadline; calling it a harness error
     // makes a tight budget look like Forseti broke.
-    if (parsed && (parsed.stop_reason === 'tool_use' || (parsed.num_turns ?? 0) >= options.maxTurns)) {
+    if (options.maxTurns && parsed && (parsed.stop_reason === 'tool_use' || (parsed.num_turns ?? 0) >= options.maxTurns)) {
       trial.status = 'budget';
       trial.error = `Turn budget of ${options.maxTurns} exhausted after ${parsed.num_turns ?? 0} turns while still calling tools; counted as unsolved.`;
       return;

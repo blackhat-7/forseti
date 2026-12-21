@@ -1,10 +1,11 @@
 {
   "scheme": 2,
-  "harness": "bb6452847c39188e67f51c6db2e1bab80137c33ecaf8898a4c1ee71f401377b1",
-  "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
+  "harness": "01befe2f93db2158ff972c44ddee9bc9e394be55ae9d273e15213e93efdaf8d6",
+  "grading": "022ad0d1623de2eab168be477d2ef254d980388351772219195a6ff7bfe833f4",
   "files": [
     "adapter.ts",
     "auth.ts",
+    "budget.ts",
     "claudecode.ts",
     "files.ts",
     "judge.ts",
@@ -30,7 +31,7 @@
     "types.ts",
     "world.ts"
   ],
-  "note": "Map Nano max effort to its native chat-template level; retain v3 because no scored prior try changed",
+  "note": "Task-specific wall-clock deadlines (2/5/10/15 minutes), unlimited turns and tool calls; grading runs after the deadline clock stops",
   "equivalent": [
     {
       "was": "e9ef57a27baa290ca498be82e674e01d1fafb18b95b0ccbf4655d8f8d80d1404",
@@ -96,6 +97,13 @@
       "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
       "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
       "date": "2026-11-10"
+    },
+    {
+      "version": 3.1,
+      "harness": "01befe2f93db2158ff972c44ddee9bc9e394be55ae9d273e15213e93efdaf8d6",
+      "grading": "022ad0d1623de2eab168be477d2ef254d980388351772219195a6ff7bfe833f4",
+      "note": "Task-specific wall-clock deadlines (2/5/10/15 minutes), unlimited turns and tool calls; grading runs after the deadline clock stops",
+      "date": "2026-12-21"
     }
   ]
 }

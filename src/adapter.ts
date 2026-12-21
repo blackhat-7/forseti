@@ -64,17 +64,17 @@ export async function runAgent(root: string, modelConfig: ModelConfig, task: Tas
   let modelStart = start;
   let httpStatus: number | undefined;
   let retryAfter: string | undefined;
-  const limit = toolLimit(task);
+  const limit = options.maxTurns ? toolLimit(task) : Infinity;
   const tools = options.lane === 'tools' ? taskTools(root, trial.trace, signal, notify, world, limit) : [];
   const agent = new Agent({
     initialState: { model, systemPrompt: world ? OPERATOR_PROMPT : SYSTEM_PROMPT, thinkingLevel: modelConfig.thinking, tools },
     toolExecution: 'sequential',
-    shouldStopAfterTurn: () => trial.turns >= options.maxTurns || trial.trace.length >= limit || signal.aborted,
+    shouldStopAfterTurn: () => (options.maxTurns > 0 && trial.turns >= options.maxTurns) || trial.trace.length >= limit || signal.aborted,
     streamFn: (m, context, opt) => models.streamSimple(m, context, {
       ...opt, maxTokens: options.maxTokens, cacheRetention: options.cache ? 'short' : 'none', transport: 'sse',
       // llama-server closes idle keep-alive sockets after 5 s; a long in-process tool blocks the loop past that, so the next request can go out on a closed socket.
       maxRetries: modelConfig.provider === 'local' ? 1 : 0,
-      timeoutMs: options.timeout * 1000, maxRetryDelayMs: 1,
+      timeoutMs: options.timeout ? options.timeout * 1000 : undefined, maxRetryDelayMs: 1,
       onResponse: response => {
         httpStatus = response.status;
         retryAfter = response.headers['retry-after'];
@@ -87,7 +87,7 @@ export async function runAgent(root: string, modelConfig: ModelConfig, task: Tas
   let activeTool: { count: number; args: Record<string, unknown>; started: number } | undefined;
   agent.subscribe(event => {
     if (event.type === 'tool_execution_start') activeTool = { count: trial.trace.length, args: event.args, started: performance.now() };
-    if (event.type === 'turn_start') { modelStart = performance.now(); trial.turns++; notify(`thinking · turn ${trial.turns}/${options.maxTurns}`); }
+    if (event.type === 'turn_start') { modelStart = performance.now(); trial.turns++; notify(`thinking · turn ${trial.turns}${options.maxTurns ? `/${options.maxTurns}` : ''}`); }
     if (event.type === 'message_update' && ['text_delta', 'toolcall_delta', 'thinking_delta'].includes(event.assistantMessageEvent.type) && trial.firstTokenMs === null) trial.firstTokenMs = performance.now() - start;
     if (event.type === 'turn_start') live({ k: 'turn' });
     if (event.type === 'message_update') {
@@ -130,8 +130,8 @@ export async function runAgent(root: string, modelConfig: ModelConfig, task: Tas
       trial.error = safeError(last?.errorMessage ?? 'Provider returned no assistant response') + (retryAfter ? `; retry-after=${retryAfter}` : '');
       trial.status = failureStatus(trial.error, httpStatus); return;
     }
-    if (last.stopReason === 'length' || (last.stopReason === 'toolUse' && (trial.turns >= options.maxTurns || trial.trace.length >= limit))) {
-      trial.status = 'budget'; trial.error = 'Output or turn budget exhausted while still working; counted as unsolved.'; return;
+    if (last.stopReason === 'length' || (last.stopReason === 'toolUse' && ((options.maxTurns > 0 && trial.turns >= options.maxTurns) || trial.trace.length >= limit))) {
+      trial.status = 'budget'; trial.error = 'Output or tool/turn budget exhausted while still working; counted as unsolved.'; return;
     }
     if (options.lane === 'prompt') {
       try {

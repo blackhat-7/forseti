@@ -1,5 +1,6 @@
 import { matchesKey, truncateToWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { FINISHED, STALL } from '../report.ts';
+import { taskBudget } from '../budget.ts';
 import type { Run, Trial } from '../types.ts';
 import { CARD, PALETTE, accent, amber, bold, cards, duration, edge, faint, green, italic, meter, muted, nick, padTo, plain, remaining, rose, terminalText, tierTag, width_ } from './kit.ts';
 import { runLine } from './board.ts';
@@ -47,7 +48,7 @@ function progress(run: Run | undefined, now: number): { share: number; note: str
 const limit = (secs: number) => (secs % 60 ? `${secs}s` : `${secs / 60}m`);
 /** Where a try in progress stands against its own budget: turns used and time spent, each of its limit. */
 function budget(o: Open, now: number): string {
-  const turns = Math.max(o.options.maxTurns, o.task.turns ?? 0), secs = Math.max(o.options.timeout, o.task.timeout ?? 0);
+  const { maxTurns: turns, timeout: secs } = taskBudget(o.options, o.task);
   return `turn ${o.tail.transcript.turns}${turns ? `/${turns}` : ''} · ${clock(now - o.since)}${secs ? ` of ${limit(secs)}` : ''}`;
 }
 function mark(trial: Trial): string {

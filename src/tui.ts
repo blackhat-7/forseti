@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { activeRuns, harnessVersions } from './runner.ts';
+import { timeLabel } from './budget.ts';
 import { join } from 'node:path';
 import {
   Input, SelectList, ProcessTerminal, TuiAltScreen, Text, ScrollView, VStack,
@@ -12,7 +13,7 @@ import { DEFAULT_OPTIONS } from './config.ts';
 import { LOCAL } from './local.ts';
 import type { AuthInfo, ModelConfig, Run, RunOptions, Task } from './types.ts';
 export { terminalText, terminalReport } from './ui/kit.ts';
-import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, PALETTE, accent, teal, green, amber, rose, muted, faint, bold, gold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, TURNS, PARALLEL, dot, CARD, END, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, glowline, gradient, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table, nick, runWhen, statusInk, tierTag, TIER_INK, meter } from './ui/kit.ts';
+import { terminalText, plain, terminalReport, BACKDROP, BAND, UNBAND, PALETTE, accent, teal, green, amber, rose, muted, faint, bold, gold, theme, tabs, GRADED_ON, THINKING, JUDGE_FIELDS, LOCAL_ROW, TIMEOUTS, PARALLEL, dot, CARD, END, pill, chip, CHIP_GREEN, CHIP_AMBER, CHIP_ROSE, CHIP_MUTED, hairline, glowline, gradient, toast, cards, keyHints, padTo, authLine, field, creditLine, count, tries, width_, pct, rateInk, MAX_TEXT, LIST_WIDTH, twoColumn, table, nick, runWhen, statusInk, tierTag, TIER_INK, meter } from './ui/kit.ts';
 import { comparisonPage, runLine } from './ui/board.ts';
 import { LiveWatch } from './ui/live.ts';
 import { LiveView, homeCard } from './ui/running.ts';
@@ -217,9 +218,8 @@ export class Dashboard implements Component, Focusable {
     }
     if (data === 'l') { this.options.lane = this.options.lane === 'tools' ? 'prompt' : 'tools'; return; }
     if (data === 'p') { this.options.cache = !this.options.cache; return; }
-    if (data === 't') { this.options.timeout = TIMEOUTS[(TIMEOUTS.indexOf(this.options.timeout) + 1) % TIMEOUTS.length] ?? 900; return; }
+    if (data === 't') { this.options.timeout = TIMEOUTS[(TIMEOUTS.indexOf(this.options.timeout) + 1) % TIMEOUTS.length] ?? 0; return; }
     if (data === 'P') { this.persist(() => { this.app.config.parallel = PARALLEL[(PARALLEL.indexOf(this.app.config.parallel ?? 1) + 1) % PARALLEL.length]; }); return; }
-    if (data === 'T') { this.options.maxTurns = TURNS[(TURNS.indexOf(this.options.maxTurns) + 1) % TURNS.length] ?? 40; return; }
     const index = this.selection[this.tab]!;
     if (this.tab === MODELS) {
       if (data === 'a') { this.openPicker(); return; }
@@ -499,7 +499,7 @@ export class Dashboard implements Component, Focusable {
     if (this.controller) return 'tabs and ↑↓ still work · edits wait for the run';
     if (this.tab === INTERVIEW) return this.interview().hints();
     return {
-      [HOME]: 'r run   − + tries   l lane   t limit   T turns   p cache   P at once',
+      [HOME]: 'r run   − + tries   l lane   t limit   p cache   P at once',
       [LIVE]: 'r run   L leaderboard',
       [MODELS]: 'space toggle   a add   d remove',
       [TESTS]: 'space toggle   a add   d remove   u restore',
@@ -583,10 +583,11 @@ export class Dashboard implements Component, Focusable {
       // The answer comes first: who leads, by how much, on what evidence, then the chart behind it.
       const board = this.app.leaderboard();
       row();
-      const version = harnessVersions(this.app.root).find(v => v.version === this.app.version);
-      head(version ? `Leaderboard · harness v${version.version}` : 'Leaderboard', `${board ? 'L for the full page · ' : ''}V for older versions`);
+      const versions = harnessVersions(this.app.root);
+      const version = this.app.version === undefined ? versions.at(-1) : versions.find(v => v.version === this.app.version);
+      head(version ? `Leaderboard · harness v${version.version}` : 'Leaderboard', `${board ? 'L for the full page · ' : ''}V for versions`);
       this.headline(board, inner).forEach(line => row(line));
-      if (version) prose(`${version.date} · ${version.note}`, faint);
+      if (version && this.app.version !== undefined) prose(`${version.date} · ${version.note}`, faint);
       row();
       if (board) this.miniChart(board, inner).forEach(line => row(line));
       else prose('No finished tries yet. Press r to run the suite.', faint);
@@ -594,7 +595,7 @@ export class Dashboard implements Component, Focusable {
       // What r would do: the shape in bold, the limits after it, then whose credential pays.
       head('Next run', 'r to review');
       const shape = `${count(enabled.length, 'model')} × ${count(this.enabledTasks().length, 'test')} × ${tries(this.options.repeat)}`;
-      wrap(`${shape} · ${this.options.lane} lane · ${this.options.timeout}s · ${this.options.maxTurns} turns · cache ${this.options.cache ? 'on' : 'off'} · ${this.app.config.parallel ?? 1} at once`, Math.min(inner, MAX_TEXT))
+      wrap(`${shape} · ${this.options.lane} lane · ${timeLabel(this.options)} · cache ${this.options.cache ? 'on' : 'off'} · ${this.app.config.parallel ?? 1} at once`, Math.min(inner, MAX_TEXT))
         .forEach(line => row(line.startsWith(shape) ? bold(shape) + muted(line.slice(shape.length)) : muted(line)));
       row(creditLine([
         ...enabled.map(m => ({ label: plain(m.label), auth: this.app.authFor(m) })),
@@ -853,7 +854,7 @@ export class Dashboard implements Component, Focusable {
       head('Preflight', `${opts.models!.length} × ${opts.tests!.length} × ${opts.repeat}`);
       row();
       row(field('Lane', opts.lane, `seed ${opts.seed}`));
-      row(field('Cache', opts.cache ? teal('on') : amber('off'), `${opts.timeout}s · ${opts.maxTurns} turns · ${opts.maxTokens} tokens`));
+      row(field('Cache', opts.cache ? teal('on') : amber('off'), `${timeLabel(opts)}${opts.maxTurns ? ` · ${opts.maxTurns} turns` : ''} · ${opts.maxTokens} tokens`));
       row();
       row(creditLine(this.preflightAuth));
       row();

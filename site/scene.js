@@ -40,7 +40,12 @@ async function init() {
   if (!canvas || !panel) return;
   const res = await fetch("data.json");
   if (!res.ok) throw new Error("data.json " + res.status);
-  const data = await res.json();
+  const json = await res.json();
+  const boards = json.boards || {};
+  const latest = Object.keys(boards).reverse().find(v => boards[v].models.some(m => !m.synthetic && m.counted > 0)) || "legacy";
+  const requested = new URLSearchParams(location.search).get("version");
+  const version = requested === "legacy" || Object.hasOwn(boards, requested) ? requested : latest;
+  const data = Object.hasOwn(boards, version) ? boards[version] : json;
   const tasks = data.tasks || [];
 
   const tierScore = (m, tier) => {
