@@ -265,8 +265,9 @@ const legacy = runs.filter(run => run.options?.maxTurns > 0);
 const boards = {};
 for (const version of lock.versions.filter(v => v.version > 3)) {
   const hashes = new Set([version.harness, ...(lock.equivalent ?? []).filter(e => e.harness === version.harness).map(e => e.was)]);
-  // A custom deadline is a different experiment and stays in its run report.
-  const matching = runs.filter(run => hashes.has(run.harnessHash) && run.options?.maxTurns === 0 && run.options?.timeout === 0);
+  // Custom deadlines and v3.2 output caps are separate experiments.
+  const matching = runs.filter(run => hashes.has(run.harnessHash) && run.options?.maxTurns === 0 && run.options?.timeout === 0
+    && (version.version < 3.2 || run.options?.maxTokens === 0));
   boards[String(version.version)] = buildBoard(matching);
 }
 const output = { ...buildBoard(legacy), boards };

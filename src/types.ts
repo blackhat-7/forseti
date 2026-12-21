@@ -71,6 +71,7 @@ export type Config = { schema: 1; suite: string; models: ModelConfig[]; disabled
   /** How many tries a run makes at once; 1 when unset. */
   parallel?: number };
 export type AuthInfo = { mode: string; billing: 'subscription' | 'metered' | 'unknown' | 'control' | 'local'; ready: boolean; note: string };
+/** Zero maxTokens uses the native provider/model limit; positive values are explicit experiments. */
 export type RunOptions = { models?: string[]; tests?: string[]; repeat: number; seed: number; lane: 'tools' | 'prompt'; timeout: number; maxTurns: number; maxTokens: number; allowMetered: boolean; cache: boolean; fresh?: boolean;
   /** Tries at once. Scheduling only, so not a condition: a try runs the same alone or beside others. */
   parallel?: number };

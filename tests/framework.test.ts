@@ -767,7 +767,13 @@ test('a local OpenAI-compatible server runs through the Pi adapter with no crede
     assert.equal(t.status, 'passed'); assert.equal(t.answer, 'Done'); assert.equal(t.tokens!.output, 1); assert.equal(t.estimatedCost, null);
     const chat = server.requests.find(r => r.path === '/v1/chat/completions')!;
     assert.equal(chat.body!.model, '/models/tiny-q4.gguf');
-    assert.ok('max_tokens' in chat.body! && !('store' in chat.body!), 'plain chat-completions dialect, as llama.cpp, Ollama and LM Studio speak it');
+    assert.ok(!('max_tokens' in chat.body!) && !('store' in chat.body!), 'a server with unknown context chooses its native output limit');
+    const nativeContext = 262_144;
+    await runAgent(dir, local, task, DEFAULT_OPTIONS, blankTrial('native', local, task, 1, server.url), new AbortController().signal, () => {}, () => {}, localModels(server.url, [local.model], { [local.model]: nativeContext }));
+    const sent = server.requests.at(-1)!.body!.max_tokens as number;
+    assert.ok(sent > 65_536 && sent <= nativeContext, 'the reported context governs the response ceiling');
+    await runAgent(dir, local, task, { ...DEFAULT_OPTIONS, maxTokens: 4096 }, blankTrial('limited', local, task, 1, server.url), new AbortController().signal, () => {}, () => {}, localModels(server.url, [local.model], { [local.model]: nativeContext }));
+    assert.equal(server.requests.at(-1)!.body!.max_tokens, 4096, 'an explicit experimental cap still works');
     assert.equal((chat.body!.messages as { role: string }[])[0]!.role, 'system', 'system role, not the OpenAI-only developer role');
     assert.equal((chat.body!.chat_template_kwargs as { enable_thinking: boolean }).enable_thinking, false, 'thinking off is sent, not assumed: a hybrid model thinks unless told otherwise');
     assert.ok(!('reasoning_effort' in chat.body!));
@@ -1081,10 +1087,10 @@ test('the leaderboard keeps only tries recorded under today\'s conditions', () =
   const alias = m('local', 'local');
   const served = (id: string, created: string, file: string) => ({ ...base(id, created, 'H', [alias], [['local', 'a', 'passed']]), environment: { os: 'linux 7.2.6 x64', catalog: JSON.stringify([{ local: 'local', file }]) } });
   const swapped = leaderboard([served('r5', '2026-02-03', 'Qwen-A'), served('r6', '2026-02-04', 'Qwen-B')], suite, today)!;
-  assert.deepEqual(swapped.models.map(x => x.model).sort(), ['local/Qwen-A/4096', 'local/Qwen-B/4096'], 'two files behind one alias are two models');
+  assert.deepEqual(swapped.models.map(x => x.model).sort(), ['local/Qwen-A/0', 'local/Qwen-B/0'], 'two files behind one alias are two models');
   // Output tokens per turn are part of a Pi model, so the board's cards keep two limits apart too.
   const wider = { ...served('r7', '2026-02-05', 'Qwen-A'), options: { ...DEFAULT_OPTIONS, maxTokens: 32768 } };
-  assert.deepEqual(scorecards([leaderboard([served('r5', '2026-02-03', 'Qwen-A'), wider], suite, today)!]).cards.map(c => c.label).sort(), ['local · 32k tokens', 'local · 4k tokens']);
+  assert.deepEqual(scorecards([leaderboard([served('r5', '2026-02-03', 'Qwen-A'), wider], suite, today)!]).cards.map(c => c.label).sort(), ['local', 'local · 32k tokens']);
   // A Claude alias that moved to a newer model is two cards, each named with its version.
   const servedBy = (run: Run, model: string) => ({ ...run, trials: run.trials.map(t => ({ ...t, served: model })) });
   const moves = leaderboard([servedBy(older, 'claude-opus-4-5-20251101'), servedBy({ ...older, id: 'r8', created: '2026-01-02' }, 'claude-opus-5-5')], suite, today)!;

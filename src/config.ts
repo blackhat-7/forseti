@@ -10,7 +10,7 @@ export const TIERS: Tier[] = ['basic', 'standard', 'hard'];
 export const DIMENSIONS: Dimension[] = ['correctness', 'instructions', 'hygiene', 'tools', 'design'];
 
 // Use the task's deadline by default. Fast models may take as many turns as time permits.
-export const DEFAULT_OPTIONS: RunOptions = { repeat: 2, seed: 42, lane: 'tools', timeout: 0, maxTurns: 0, maxTokens: 4096, allowMetered: false, cache: true };
+export const DEFAULT_OPTIONS: RunOptions = { repeat: 2, seed: 42, lane: 'tools', timeout: 0, maxTurns: 0, maxTokens: 0, allowMetered: false, cache: true };
 /**
  * Off by default: the reviewer spends real quota, and a judged score is not reproducible the way
  * the rest of the suite is. The default reviewer is deliberately not an Anthropic model, because
@@ -102,7 +102,7 @@ export function loadSuite(root: string, path: string): { suite: Suite; dir: stri
 }
 export function validateOptions(o: RunOptions): void {
   const inRange = (v: number, low: number, high: number) => Number.isInteger(v) && v >= low && v <= high;
-  if (!inRange(o.repeat, 1, 20) || !inRange(o.seed, 0, 0xffffffff) || !inRange(o.timeout, 0, 1800) || !inRange(o.maxTurns, 0, 100) || (o.maxTurns > 0 && o.timeout === 0) || !inRange(o.maxTokens, 128, 65536) || !['tools', 'prompt'].includes(o.lane) || typeof o.allowMetered !== 'boolean' || typeof o.cache !== 'boolean' || (o.fresh !== undefined && typeof o.fresh !== 'boolean') || (o.parallel !== undefined && !inRange(o.parallel, 1, 16))) throw new Error('Invalid run options: repeat 1–20, timeout 0–1800s, turns 0–100, tokens 128–65536, seed uint32');
+  if (!inRange(o.repeat, 1, 20) || !inRange(o.seed, 0, 0xffffffff) || !inRange(o.timeout, 0, 1800) || !inRange(o.maxTurns, 0, 100) || (o.maxTurns > 0 && o.timeout === 0) || (o.maxTokens !== 0 && !inRange(o.maxTokens, 128, 65536)) || !['tools', 'prompt'].includes(o.lane) || typeof o.allowMetered !== 'boolean' || typeof o.cache !== 'boolean' || (o.fresh !== undefined && typeof o.fresh !== 'boolean') || (o.parallel !== undefined && !inRange(o.parallel, 1, 16))) throw new Error('Invalid run options: repeat 1–20, timeout 0–1800s, turns 0–100, tokens 0 (native) or 128–65536, seed uint32');
   if (o.models) unique(o.models, 'selected models');
   if (o.tests) unique(o.tests, 'selected tests');
 }

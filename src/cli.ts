@@ -32,8 +32,9 @@ const help = `FORSETI  ·  evidence-first LLM benchmarks
   npm start -- tests add ID --prompt 'Task' --expect '{"answer":42}'
   npm start -- tests enable|disable|remove|restore ID
   npm start -- run [--models ID,ID] [--tests ID,ID] [--repeat 2] [--seed 42]
-                  [--lane tools|prompt] [--timeout SECONDS] [--tokens 4096]
+                  [--lane tools|prompt] [--timeout SECONDS] [--tokens N]
                   Default deadlines: basic 2m, standard 5m, hard 10m, simulated estate 15m.
+                  Output limit defaults to the model’s native limit (override with --tokens N).
                   [--allow-metered] [--no-cache] [--fresh] [--parallel N]
   npm start -- parallel N                     How many tries a run makes at once (default 1)
   npm start -- leaderboard                    Every comparable finished try, all runs

@@ -57,6 +57,7 @@ export async function listLocalModels(url: string): Promise<LocalModel[]> {
  *
  * The context window is the server's own when it reports one. A guessed 32k window made the client
  * shrink every turn's output budget as the conversation grew, on a server with 114k to spare.
+ * A zero output ceiling lets a local server with unknown context metadata choose its native limit.
  */
 export function localModels(url: string, ids: string[], contexts: Record<string, number> = {}): Models {
   if (!url) throw new Error('No local server address. Set one on Settings.');
@@ -70,7 +71,7 @@ export function localModels(url: string, ids: string[], contexts: Record<string,
       thinkingLevelMap: id === 'mistral-nano'
         ? { minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' }
         : { minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: contexts[id] ?? 32_768, maxTokens: 8192,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: contexts[id] ?? 32_768, maxTokens: contexts[id] ?? 0,
       compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens', thinkingFormat: 'chat-template',
         chatTemplateKwargs: { enable_thinking: { $var: 'thinking.enabled' }, preserve_thinking: true, reasoning_effort: { $var: 'thinking.effort', omitWhenOff: true } } },
     })),

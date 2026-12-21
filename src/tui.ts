@@ -854,7 +854,7 @@ export class Dashboard implements Component, Focusable {
       head('Preflight', `${opts.models!.length} × ${opts.tests!.length} × ${opts.repeat}`);
       row();
       row(field('Lane', opts.lane, `seed ${opts.seed}`));
-      row(field('Cache', opts.cache ? teal('on') : amber('off'), `${timeLabel(opts)}${opts.maxTurns ? ` · ${opts.maxTurns} turns` : ''} · ${opts.maxTokens} tokens`));
+      row(field('Cache', opts.cache ? teal('on') : amber('off'), `${timeLabel(opts)}${opts.maxTurns ? ` · ${opts.maxTurns} turns` : ''} · ${opts.maxTokens ? `${opts.maxTokens} tokens` : 'native output limit'}`));
       row();
       row(creditLine(this.preflightAuth));
       row();

@@ -1,7 +1,7 @@
 {
   "scheme": 2,
-  "harness": "01befe2f93db2158ff972c44ddee9bc9e394be55ae9d273e15213e93efdaf8d6",
-  "grading": "022ad0d1623de2eab168be477d2ef254d980388351772219195a6ff7bfe833f4",
+  "harness": "47352547b43bb15ed4eaf69147f9b74881d81aa3b99a59ad92e27368c4a18cbf",
+  "grading": "9ac6fabb471b34d0964397eaf39f2e91dfe61f1c915a2540fc506e18804e0683",
   "files": [
     "adapter.ts",
     "auth.ts",
@@ -31,7 +31,7 @@
     "types.ts",
     "world.ts"
   ],
-  "note": "Task-specific wall-clock deadlines (2/5/10/15 minutes), unlimited turns and tool calls; grading runs after the deadline clock stops",
+  "note": "Default to native model output and available context limits; remove the fixed per-response cap from deadline-based trials",
   "equivalent": [
     {
       "was": "e9ef57a27baa290ca498be82e674e01d1fafb18b95b0ccbf4655d8f8d80d1404",
@@ -103,6 +103,13 @@
       "harness": "01befe2f93db2158ff972c44ddee9bc9e394be55ae9d273e15213e93efdaf8d6",
       "grading": "022ad0d1623de2eab168be477d2ef254d980388351772219195a6ff7bfe833f4",
       "note": "Task-specific wall-clock deadlines (2/5/10/15 minutes), unlimited turns and tool calls; grading runs after the deadline clock stops",
+      "date": "2026-12-21"
+    },
+    {
+      "version": 3.2,
+      "harness": "47352547b43bb15ed4eaf69147f9b74881d81aa3b99a59ad92e27368c4a18cbf",
+      "grading": "9ac6fabb471b34d0964397eaf39f2e91dfe61f1c915a2540fc506e18804e0683",
+      "note": "Default to native model output and available context limits; remove the fixed per-response cap from deadline-based trials",
       "date": "2026-12-21"
     }
   ]
