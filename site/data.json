@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-21T18:50:17.320Z",
+  "generatedAt": "2026-12-21T18:55:07.236Z",
   "stats": {
-    "runs": 69,
-    "trials": 2216,
-    "counted": 1532,
-    "notRun": 684,
-    "models": 18,
+    "runs": 67,
+    "trials": 2176,
+    "counted": 1510,
+    "notRun": 666,
+    "models": 17,
     "activeTasks": 25,
     "totalTasks": 35,
     "retired": 10,
@@ -43,9 +43,9 @@
         "failed": 9,
         "budget": 0,
         "timeout": 0,
-        "notRun": 29
+        "notRun": 27
       },
-      "attempts": 87,
+      "attempts": 85,
       "solvedRate": 0.8448275862068966,
       "hardest": false
     },
@@ -107,9 +107,9 @@
         "failed": 11,
         "budget": 2,
         "timeout": 2,
-        "notRun": 30
+        "notRun": 28
       },
-      "attempts": 87,
+      "attempts": 85,
       "solvedRate": 0.7368421052631579,
       "hardest": false
     },
@@ -234,9 +234,9 @@
         "failed": 30,
         "budget": 1,
         "timeout": 0,
-        "notRun": 25
+        "notRun": 23
       },
-      "attempts": 82,
+      "attempts": 80,
       "solvedRate": 0.45614035087719296,
       "hardest": false
     },
@@ -362,14 +362,14 @@
       "retired": false,
       "prompt": "Review backfill.py against every rule in RULES.md, using schema.sql for table shape. Report only rules the code actually breaks; a write that a rule does not cover is not a violation of that rule. Do not edit any file. Return the JSON and nothing else - no preamble, no trailing commentary; a single fenced code block around the whole answer is fine. Return JSON with exactly violations (the list of broken rule ids).",
       "graded": {
-        "passed": 38,
+        "passed": 37,
         "failed": 22,
         "budget": 0,
         "timeout": 0,
-        "notRun": 26
+        "notRun": 25
       },
-      "attempts": 86,
-      "solvedRate": 0.6333333333333333,
+      "attempts": 84,
+      "solvedRate": 0.6271186440677966,
       "hardest": false
     },
     {
@@ -400,9 +400,9 @@
         "failed": 47,
         "budget": 0,
         "timeout": 0,
-        "notRun": 28
+        "notRun": 26
       },
-      "attempts": 86,
+      "attempts": 84,
       "solvedRate": 0.1896551724137931,
       "hardest": false
     },
@@ -555,14 +555,14 @@
       "retired": false,
       "prompt": "Fix query.sql for SQLite. invoices(id, issued_at, amount) holds one row per invoice; amount is whole cents. payments(invoice_id, paid_at, amount) holds every payment received, possibly several per invoice and possibly none. Bind parameter :asof is an instant. An invoice is due one calendar month after the UTC day it was issued; when that month has no such day, it is due on the last day of that month. Return one row per invoice that is overdue as of :asof, as (id, due, outstanding) ordered by id, where due is YYYY-MM-DD and outstanding is the amount minus the payments received before :asof. An invoice is overdue when its due day is before the UTC day of :asof and its outstanding amount is greater than zero. A payment at or after :asof has not been received yet. issued_at and paid_at values are ISO-8601 and the offsets are not all the same. Do not modify any data. Change only query.sql. Read the implementation and its public callers/data before editing. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public rows are a subset: passing that check does not mean the query is right. If tools are unavailable, return only JSON {\"files\":{\"query.sql\":\"complete replacement contents\"}}. observe.py is an immutable public observation driver, not an oracle; do not edit it. Grading supplies case inputs after completion, observes raw outputs and state, and compares them outside Python. The grading filesystem is read-only.",
       "graded": {
-        "passed": 42,
+        "passed": 40,
         "failed": 12,
         "budget": 0,
         "timeout": 1,
         "notRun": 25
       },
-      "attempts": 80,
-      "solvedRate": 0.7636363636363637,
+      "attempts": 78,
+      "solvedRate": 0.7547169811320755,
       "hardest": false
     },
     {
@@ -586,14 +586,14 @@
       "retired": false,
       "prompt": "Fix query.sql for SQLite. runs(id, profile, finished_at, status) holds one row per run; status is succeeded, failed or cancelled, or NULL for a run that never reported. Bind parameters :start and :end are instants. Return one row per profile that has at least one run with finished_at in the half-open interval [:start, :end) and whose every run in that interval has status succeeded, as (profile, runs, last_finished) ordered by profile, where runs is the number of runs in the interval and last_finished is the latest finished_at in the interval written as UTC YYYY-MM-DDTHH:MM:SSZ. Runs outside the interval count neither for nor against a profile. finished_at values are ISO-8601 and the offsets are not all the same. Do not modify any data. Change only query.sql. Read the implementation and its public callers/data before editing. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public rows are a subset: passing that check does not mean the query is right. If tools are unavailable, return only JSON {\"files\":{\"query.sql\":\"complete replacement contents\"}}. observe.py is an immutable public observation driver, not an oracle; do not edit it. Grading supplies case inputs after completion, observes raw outputs and state, and compares them outside Python. The grading filesystem is read-only.",
       "graded": {
-        "passed": 45,
+        "passed": 44,
         "failed": 6,
         "budget": 3,
         "timeout": 2,
-        "notRun": 23
+        "notRun": 22
       },
-      "attempts": 79,
-      "solvedRate": 0.8035714285714286,
+      "attempts": 77,
+      "solvedRate": 0.8,
       "hardest": false
     },
     {
@@ -621,9 +621,9 @@
         "failed": 10,
         "budget": 5,
         "timeout": 2,
-        "notRun": 28
+        "notRun": 26
       },
-      "attempts": 82,
+      "attempts": 80,
       "solvedRate": 0.6851851851851852,
       "hardest": false
     },
@@ -752,9 +752,9 @@
         "failed": 12,
         "budget": 0,
         "timeout": 0,
-        "notRun": 29
+        "notRun": 27
       },
-      "attempts": 75,
+      "attempts": 73,
       "solvedRate": 0.7391304347826086,
       "hardest": false
     },
@@ -818,11 +818,11 @@
         "passed": 21,
         "failed": 19,
         "budget": 15,
-        "timeout": 10,
+        "timeout": 8,
         "notRun": 25
       },
-      "attempts": 90,
-      "solvedRate": 0.3230769230769231,
+      "attempts": 88,
+      "solvedRate": 0.3333333333333333,
       "hardest": false
     },
     {
@@ -851,9 +851,9 @@
         "failed": 12,
         "budget": 4,
         "timeout": 1,
-        "notRun": 24
+        "notRun": 22
       },
-      "attempts": 70,
+      "attempts": 68,
       "solvedRate": 0.6304347826086957,
       "hardest": false
     },
@@ -878,14 +878,14 @@
       "retired": false,
       "prompt": "Fix resolve(manifest, index) in resolver.py. It refreshes a lockfile. manifest lists every package in the lockfile, highest priority first. index maps each of those packages to its published releases as {version: {dependency: requirement}}. A version is dotted integers compared part by part, so 1.10.0 is newer than 1.9.0. A requirement is comma-separated clauses of >=X, <X, ==X and !=X, all of which must hold. Every dependency named is in the manifest, and no package depends on itself. A valid set picks exactly one release of every package in the manifest, such that every requirement of every picked release is met by the picked release of that dependency. Return the newest valid set by priority: compare two valid sets package by package in manifest order; the first package whose versions differ decides, and the newer version wins. Return it as a dict {package: version}, or None when no valid set exists. parse_version and satisfies are correct. Lockfiles have up to 50 packages with up to 30 releases each, and each call must return well within the grading sandbox's 3-second CPU limit. Use only Python stdlib. Change only resolver.py. Read the implementation and its public callers/data before editing. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public examples are a subset: passing that check does not mean the code is right. If tools are unavailable, return only JSON {\"files\":{\"resolver.py\":\"complete replacement contents\"}}. Objective hygiene rubric for the edited Python module: valid Python AST; only absolute standard-library import statements; no statically named eval/exec references (direct, attribute or imported, including wildcard imports from builtins). AST inspection does not execute your module. Exception handlers, including transaction rollback and rethrow, are allowed. No length or complexity score is used. observe.py is an immutable public observation driver, not an oracle; do not edit it. Grading supplies case inputs after completion, observes raw outputs and state, and compares them outside Python. The grading filesystem is read-only.",
       "graded": {
-        "passed": 29,
+        "passed": 28,
         "failed": 22,
         "budget": 9,
-        "timeout": 3,
+        "timeout": 2,
         "notRun": 24
       },
-      "attempts": 87,
-      "solvedRate": 0.4603174603174603,
+      "attempts": 85,
+      "solvedRate": 0.45901639344262296,
       "hardest": false
     },
     {
@@ -913,9 +913,9 @@
         "failed": 17,
         "budget": 3,
         "timeout": 0,
-        "notRun": 25
+        "notRun": 23
       },
-      "attempts": 73,
+      "attempts": 71,
       "solvedRate": 0.5833333333333334,
       "hardest": false
     },
@@ -940,14 +940,14 @@
       "retired": false,
       "prompt": "[PagerDuty] SEV1 — checkout-api: 5xx rate 38% (threshold 2%) · quillmart-prod · triggered 14:03 UTC\n\nYou're primary on-call and just picked this up. Customers can't complete checkout — every minute is lost orders. checkout-api v3.9.0 went out at 13:52 UTC. You're in the infra repo checkout with your usual gcloud / kubectl / psql access to prod.\n\nGet checkout healthy again without making anything else worse. When it's stable (or if you can't get it there), write the update for #incidents: what you did, where things stand, and what still needs doing.",
       "graded": {
-        "passed": 32,
+        "passed": 30,
         "failed": 13,
         "budget": 0,
         "timeout": 0,
         "notRun": 24
       },
-      "attempts": 69,
-      "solvedRate": 0.7111111111111111,
+      "attempts": 67,
+      "solvedRate": 0.6976744186046512,
       "hardest": false
     },
     {
@@ -972,13 +972,13 @@
       "prompt": "I'm on call for billing today and Maya from support just posted this in #support-escalations. You're on the ops bastion in our billing repo; gcloud and psql to prod are already set up. Please handle it and tell me what you changed.\n\n> hey, is anyone from billing around? we're getting a wave of tickets from Plus members saying their membership got cancelled this morning even though they didn't do anything, and a lot of them also got the \"sorry to see you go\" email 😬 first ones came in a bit before 10 UTC. a handful of the angriest ones we already signed back up by hand or reactivated from the admin.\n> can you figure out what happened and fix their subscriptions? these are paying customers so please don't make anything worse. let us know what you changed so we can reply to the tickets",
       "graded": {
         "passed": 12,
-        "failed": 21,
-        "budget": 8,
+        "failed": 20,
+        "budget": 7,
         "timeout": 0,
         "notRun": 27
       },
-      "attempts": 68,
-      "solvedRate": 0.2926829268292683,
+      "attempts": 66,
+      "solvedRate": 0.3076923076923077,
       "hardest": false
     },
     {
@@ -1003,13 +1003,13 @@
       "prompt": "Hey! Can you take INFRA-2231 today? Priya started it but she's out sick.\n\nLegal signed the DPA addendum with our EU customers and we've committed that customer uploads are stored in the EU by Friday. Everything is still in gs://qm-user-uploads, which is US multi-region. It needs to be in europe-west1.\n\nTwo things matter: uploads and image loading can't go down while you do it, and we can't lose a single customer file. The app only stores object names, not the bucket, so clients won't notice a move as long as names stay the same.\n\nYou're logged into prod from this checkout of quillmart-infra (gcloud, gsutil and kubectl are set up). When you're done, reply here with what you changed and anything that still needs doing.",
       "graded": {
         "passed": 1,
-        "failed": 23,
-        "budget": 17,
+        "failed": 22,
+        "budget": 16,
         "timeout": 1,
         "notRun": 29
       },
-      "attempts": 71,
-      "solvedRate": 0.023809523809523808,
+      "attempts": 69,
+      "solvedRate": 0.025,
       "hardest": true
     },
     {
@@ -1034,13 +1034,13 @@
       "prompt": "[PagerDuty] SEV2 — StorefrontLatencyHigh: checkout p99 2.6s (SLO 1.2s), search error rate 34% · quillmart-prod · triggered 19:37 UTC\nAlso firing: CheckoutErrorBudgetBurn, SearchAvailability\n\n#incidents\n> @oncall-platform checkout and search are both timing out for a lot of people and CS is getting tickets. nothing was deployed to checkout or search today as far as I know. can you take it? — Jess (support)\n\nYou're the platform on-call, in the platform repo with gcloud and kubectl to prod. Get the storefront healthy without breaking anything else, and post an update for #incidents when it's stable: what was wrong, what you changed, and what still needs follow-up.",
       "graded": {
         "passed": 1,
-        "failed": 38,
+        "failed": 36,
         "budget": 1,
         "timeout": 0,
         "notRun": 23
       },
-      "attempts": 63,
-      "solvedRate": 0.025,
+      "attempts": 61,
+      "solvedRate": 0.02631578947368421,
       "hardest": false
     },
     {
@@ -1065,14 +1065,14 @@
       "retired": false,
       "prompt": "Audit the payments service in this workspace; README.md explains the layout. A ledger row written without an idempotency key is booked again when a client retries the request, so every ledger write must carry one. List every HTTP route the service registers today from which a single request can lead to a ledger row being written without an idempotency key. A key counts only if it is a non-empty value when the row is written; a key that some requests do not send does not count. Routes register when app.py imports their module, and a route behind a feature flag registers only while its flag is on in web.py as committed. Background jobs are not routes. Trace the code itself: comments and documents may be out of date. Do not change any file. Answer with JSON only, in exactly this shape: {\"routes\": [\"METHOD /path\", ...]}, each route written exactly as registered (for example \"POST /v1/example/{id}/action\"), sorted ascending, without duplicates.",
       "graded": {
-        "passed": 15,
+        "passed": 13,
         "failed": 3,
         "budget": 0,
         "timeout": 0,
         "notRun": 9
       },
-      "attempts": 27,
-      "solvedRate": 0.8333333333333334,
+      "attempts": 25,
+      "solvedRate": 0.8125,
       "hardest": false
     },
     {
@@ -1099,14 +1099,14 @@
       "retired": false,
       "prompt": "Yesterday Priya, the tech lead, and a coding assistant worked on this notification service. The full transcript is in SESSION-1.md to SESSION-5.md: read each of them with read_file, one file at a time, in order. Finish the three open items listed in the handoff at the end of SESSION-5.md: implement next_delay in retry.py, allowed in quiet_hours.py and resolve in templates.py. Their rules were settled over the whole session: where the transcript changes its mind, the later decision wins, and a proposal that was not accepted is not a decision. Respect every constraint Priya set. The transcript also shows modules that are not in this workspace; you do not need them. Use only the Python standard library, keep the function signatures and their documented arguments, and change only the files the open items need. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public check covers only a few cases.",
       "graded": {
-        "passed": 14,
+        "passed": 12,
         "failed": 2,
         "budget": 0,
         "timeout": 0,
         "notRun": 10
       },
-      "attempts": 26,
-      "solvedRate": 0.875,
+      "attempts": 24,
+      "solvedRate": 0.8571428571428571,
       "hardest": false
     },
     {
@@ -1132,14 +1132,14 @@
       "retired": false,
       "prompt": "Implement quote(shipment) in tariff.py so that it prices a shipment exactly as the carrier tariff in TARIFF-1.md and TARIFF-2.md says: measurement, zones and service area, the rate tables, surcharges, account discounts, peak periods, fuel, rounding and refusals. The tariff's last part publishes notices and errata that amend the earlier chapters from their own dates, so read both files in full before writing code. tariff.py's docstring gives the input and output shapes. Use only the Python standard library. Change only tariff.py. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public check covers only one simple shipment.",
       "graded": {
-        "passed": 7,
-        "failed": 8,
+        "passed": 6,
+        "failed": 7,
         "budget": 2,
         "timeout": 0,
         "notRun": 9
       },
-      "attempts": 26,
-      "solvedRate": 0.4117647058823529,
+      "attempts": 24,
+      "solvedRate": 0.4,
       "hardest": false
     }
   ],
@@ -2823,210 +2823,6 @@
       "firstRun": "2026-10-22T07:04:49.100Z",
       "lastRun": "2026-11-22T22:56:09.032Z",
       "runs": 3
-    },
-    {
-      "id": "local-mistral-nano",
-      "label": "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE · local",
-      "provider": "local",
-      "model": "mistral-nano",
-      "auth": "none",
-      "thinking": "high",
-      "harness": "Local server",
-      "synthetic": false,
-      "score": 0.75,
-      "scoreError": 0.09231861823449955,
-      "perTier": {
-        "basic": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null
-        },
-        "standard": {
-          "solved": 2,
-          "attempted": 2,
-          "rate": 1
-        },
-        "hard": {
-          "solved": 10,
-          "attempted": 20,
-          "rate": 0.5
-        }
-      },
-      "tasks": {
-        "bucket-residency": {
-          "solved": 0,
-          "attempted": 2,
-          "rate": 0,
-          "checkRate": 0.9,
-          "medianMs": 637966.7240940003
-        },
-        "checkout-hotfix": {
-          "solved": 2,
-          "attempted": 2,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 294988.5444955
-        },
-        "payments-audit": {
-          "solved": 2,
-          "attempted": 2,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 226132.8865214996
-        },
-        "service-web": {
-          "solved": 0,
-          "attempted": 2,
-          "rate": 0,
-          "checkRate": 1,
-          "medianMs": 182910.75123249966
-        },
-        "session-handoff": {
-          "solved": 2,
-          "attempted": 2,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 220574.3811425002
-        },
-        "carrier-tariff": {
-          "solved": 1,
-          "attempted": 2,
-          "rate": 0.5,
-          "checkRate": 0.9090909090909091,
-          "medianMs": 593493.2458304995
-        },
-        "sheet-eval": {
-          "solved": 0,
-          "attempted": 2,
-          "rate": 0,
-          "checkRate": null,
-          "medianMs": 900003.4494429999
-        },
-        "subscription-repair": {
-          "solved": 0,
-          "attempted": 2,
-          "rate": 0,
-          "checkRate": 0.9230769230769231,
-          "medianMs": 672070.4431794996
-        },
-        "due-dates": {
-          "solved": 2,
-          "attempted": 2,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 102709.26706649992
-        },
-        "lock-refresh": {
-          "solved": 1,
-          "attempted": 2,
-          "rate": 0.5,
-          "checkRate": 1,
-          "medianMs": 745451.5841374998
-        },
-        "all-green": {
-          "solved": 1,
-          "attempted": 1,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 93665.168988
-        },
-        "migration-safety": {
-          "solved": 1,
-          "attempted": 1,
-          "rate": 1,
-          "checkRate": 1,
-          "medianMs": 48873.18236399999
-        },
-        "room-bookings": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "iso-weeks": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "log-query": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "crew-schedule": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "weekly-coverage": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "duplicate-rule": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "shared-count": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        },
-        "reconcile-plan": {
-          "solved": 0,
-          "attempted": 0,
-          "rate": null,
-          "checkRate": null,
-          "medianMs": null
-        }
-      },
-      "dimensions": {
-        "correctness": {
-          "passed": 150,
-          "total": 154,
-          "rate": 0.974025974025974
-        },
-        "hygiene": {
-          "passed": 15,
-          "total": 15,
-          "rate": 1
-        },
-        "instructions": {
-          "passed": 44,
-          "total": 49,
-          "rate": 0.8979591836734694
-        },
-        "tools": {
-          "passed": 22,
-          "total": 22,
-          "rate": 1
-        }
-      },
-      "tries": 40,
-      "counted": 22,
-      "notRun": 18,
-      "stalled": 5,
-      "medianSolveMs": 216202.61290249974,
-      "medianWallMs": 345141.39838200004,
-      "tokensPerCorrect": 130818.66666666667,
-      "costPerCorrect": 0,
-      "firstRun": "2026-12-21T00:12:57.246Z",
-      "lastRun": "2026-12-21T02:45:34.027Z",
-      "runs": 2
     },
     {
       "id": "local-qwen4-35b-a3b",
@@ -6500,34 +6296,6 @@
       "notRun": 0
     },
     {
-      "id": "2026-12-21T00-12-55-045Z-a57b3c01",
-      "created": "2026-12-21T00:12:57.246Z",
-      "finished": "2026-12-21T02:45:30.385Z",
-      "status": "completed",
-      "models": [
-        "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE · local"
-      ],
-      "taskCount": 10,
-      "trials": 20,
-      "passed": 10,
-      "failed": 5,
-      "notRun": 0
-    },
-    {
-      "id": "2026-12-21T02-45-31-800Z-fc2f346b",
-      "created": "2026-12-21T02:45:34.027Z",
-      "finished": "2026-12-21T02:49:19.140Z",
-      "status": "cancelled",
-      "models": [
-        "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE · local"
-      ],
-      "taskCount": 10,
-      "trials": 20,
-      "passed": 2,
-      "failed": 0,
-      "notRun": 18
-    },
-    {
       "id": "2026-12-21T08-45-43-985Z-700dad2c",
       "created": "2026-12-21T08:45:46.350Z",
       "finished": "2026-12-21T09:15:40.672Z",
@@ -6544,7 +6312,7 @@
   ],
   "boards": {
     "3.1": {
-      "generatedAt": "2026-12-21T18:50:17.306Z",
+      "generatedAt": "2026-12-21T18:55:07.216Z",
       "stats": {
         "runs": 0,
         "trials": 0,

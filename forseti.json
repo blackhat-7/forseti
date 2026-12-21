@@ -261,7 +261,7 @@
       "model": "mistral-nano",
       "auth": "none",
       "enabled": true,
-      "thinking": "high"
+      "thinking": "max"
     }
   ],
   "judge": {
