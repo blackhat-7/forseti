@@ -37,7 +37,7 @@ function liveRun(events: LiveEvent[][], onRefresh = () => {}) {
   const app = {
     root, config: { schema: 1, suite: 's', models, disabledTests: [], removedTests: [], judge: { ...DEFAULT_JUDGE }, local: { url: '' } },
     suite: { schema: 1, id: 's', title: 's', tasks: [] }, catalog: [], runs: [], localModels: undefined,
-    persist() {}, async refresh() { onRefresh(); }, run: () => new Promise(() => {}), compare: () => '', exportReport: () => '', leaderboard: () => null,
+    persist() {}, async refresh() { onRefresh(); }, run: () => new Promise(() => {}), compare: () => '', exportReport: () => '', leaderboard: () => null, leaderboards: () => [],
     addModel() {}, addTest() {}, authFor: () => auth, setLocalUrl() {}, async probeLocal() { return []; },
   } as unknown as ConstructorParameters<typeof Dashboard>[0];
   return Object.assign((rows: number) => new Dashboard(app, () => {}, () => {}, () => rows), { root });

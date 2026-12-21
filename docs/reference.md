@@ -25,7 +25,7 @@ npm run doctor            # exercise the real sandbox; inspect auth metadata
 
 **Keys:** `Tab` / `1–6` change views (Home, Live, Models, Tests, Runs, Settings); arrows or `j/k` navigate; `Space` enables/selects; `a` adds; `d` removes after confirmation. In Tests, `u` restores the last removed test. `+/-` changes repetitions; `l` switches tools/prompt lanes; `p` toggles prompt caching. `r` reviews a run before starting. `Esc` cancels while saving results. In Runs: `c` compares, `Enter` inspects evidence, `e` exports.
 
-Defaults are synthetic controls, two repetitions, seed 42, the model’s native output limit and **prompt caching on**. Harness v3.2 gives basic tasks 2 minutes, standard tasks 5 minutes, hard tasks 10 minutes and simulated estates 15 minutes. Each model can take unlimited turns and tool calls within its deadline. Output uses the provider’s native ceiling and available context. Use `--tokens N` for an explicit output-limit experiment. Setup and grading run outside the model deadline. Use `--timeout SECONDS` to override the task deadline for an experiment. Use `leaderboard --version 3` to view the previous harness results. **Controls are not LLM rankings.**
+Defaults are synthetic controls, two repetitions, seed 42, the model’s native output limit and **prompt caching on**. Harness v3.2 gives basic tasks 2 minutes, standard tasks 5 minutes, hard tasks 10 minutes and simulated estates 15 minutes. Each model can take unlimited turns and tool calls within its deadline. Output uses the provider’s native ceiling and available context. Use `--tokens N` for an explicit output-limit experiment. Setup and grading run outside the model deadline. Use `--timeout SECONDS` to override the task deadline for an experiment. The leaderboard shows all populated harness versions as separate rankings. Use `leaderboard --version 3` to view only v3. **Controls are not LLM rankings.**
 
 ## Run a real model
 
@@ -100,7 +100,7 @@ npm start -- runs
 npm start -- compare RUN_ID                 # models within a run
 npm start -- compare RUN_A RUN_B
 npm start -- parallel 4                      # tries at once (default 1); local models still one at a time
-npm start -- leaderboard                    # every comparable try from every run; a run only makes missing tries (--fresh to force)
+npm start -- leaderboard                    # separate rankings for all populated harness versions
 npm start -- regrade                        # grade saved tries again after a grader change; calls no model
 npm start -- run --models MODEL_CONFIG_ID --lane prompt --repeat 2
 ```

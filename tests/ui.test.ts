@@ -79,6 +79,7 @@ function fixture(billing: AuthInfo['billing'] = 'subscription', rows = 24) {
     exportReport(ids: string[]) { exported = ids; return 'reports/comparison.md'; },
     // The newest run stands in for today's conditions, so the board shows exactly what the mock recorded.
     leaderboard() { return this.runs[0] ? leaderboard(this.runs, this.suite.tasks, this.runs[0]) : null; },
+    leaderboards() { const run = this.leaderboard(); return run ? [{ run }] : []; },
     addModel(provider: string, id: string, mode: ModelConfig['auth']) { this.config.models.push({ ...model, id: 'added', provider, model: id, auth: mode }); },
     addTest(id: string, prompt: string, expected: string) { JSON.parse(expected); this.suite.tasks.push({ id, title: id, prompt, fixture: `fixtures/${id}`, grader: `private/${id}.mjs`, tags: [], dimensions: ['correctness', 'instructions'], capabilities: ['exactness'], tier: 'basic' }); },
   };
@@ -848,6 +849,24 @@ test('the leaderboard is the first thing on Home and opens in full from any tab'
   const page = f.text(120);
   assert.match(page, /Leaderboard[─\s]+every comparable try, all runs/);
   assert.match(page, /Per task/, 'the full page, not only the chart');
+});
+
+test('the default leaderboard shows populated harness versions as independent rankings', () => {
+  const f = fixture('subscription', 200);
+  const make = (label: string, harnessHash: string): Run => ({
+    ...f.run, id: 'leaderboard', harnessHash, models: [{ ...model, label }],
+  });
+  f.app.leaderboards = () => [
+    { version: 3.2, run: make('Nano', 'new') },
+    { version: 3, run: make('Muse Glimmer', 'old') },
+  ];
+  const home = f.text(120);
+  assert.match(home, /Leaderboard · all versions/);
+  assert.match(home, /Harness v3\.2[\s\S]*Nano[\s\S]*Harness v3 · 1 model[\s\S]*Muse Glimmer/);
+  f.key('L');
+  const full = f.text(120);
+  assert.match(full, /Harness v3\.2[\s\S]*Nano[\s\S]*Harness v3[\s\S]*Muse Glimmer/);
+  assert.equal((full.match(/Overall/g) ?? []).length, 2, 'one ranking per version');
 });
 
 test('the running screen shows progress, a tally per model and the finished tries, newest first', () => {

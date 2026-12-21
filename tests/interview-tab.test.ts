@@ -40,7 +40,7 @@ function dashboard(scroll: { resets: number; by: number[] } = { resets: 0, by: [
     root, version: 1, catalog: [], runs: [], localModels: undefined,
     config: { schema: 1, suite: 'suite', models: [], disabledTests: [], removedTests: [], judge: { ...DEFAULT_JUDGE }, local: { url: '' } } as Config,
     suite: { schema: 1, id: 'suite', title: 'Suite', tasks: [] },
-    leaderboard: () => null, authFor: () => ({ mode: 'pi', billing: 'subscription', ready: true, note: '' }),
+    leaderboard: () => null, leaderboards: () => [], authFor: () => ({ mode: 'pi', billing: 'subscription', ready: true, note: '' }),
     persist() {}, async refresh() {}, async probeLocal() { return []; }, setLocalUrl() {}, addModel() {}, addTest() {},
     run: () => new Promise(() => {}), compare: () => '', exportReport: () => '',
   };

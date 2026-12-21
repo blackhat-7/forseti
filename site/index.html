@@ -64,6 +64,7 @@
       <div class="controls" role="group" aria-label="Leaderboard controls">
         <label class="control">Benchmark version
           <select id="benchmarkVersion" aria-label="Benchmark version">
+            <option value="all">All versions</option>
             <option value="legacy">v3 and earlier · original results</option>
           </select>
         </label>
@@ -83,6 +84,8 @@
         <label class="check"><input type="checkbox" id="hideSynthetic" checked> Hide synthetic controls</label>
         <a class="controls-link" href="#how">How scoring works</a>
       </div>
+      <div id="versionBoards" hidden></div>
+      <h3 id="legacyBoardHeading" hidden>v3 and earlier · original results</h3>
       <div class="board-head" aria-hidden="true"><span>#</span><span>Model</span><span>Score</span><span>Attempts</span><span>Median solve</span><span>Tokens / correct</span><span>Cost / correct</span></div>
       <div id="leaderboardRows" class="leaderboard" aria-live="polite" aria-label="Leaderboard results">
         <p class="placeholder">Loading leaderboard… Scores appear here once data is ready.</p>

@@ -10,6 +10,7 @@ import { comparisonReport, leaderboard, modelName } from './report.ts';
 import { conditionsNow, listRuns, readRun, runBenchmark, harnessVersions } from './runner.ts';
 import type { AuthInfo, Config, ModelConfig, Progress, Run, RunOptions, Suite } from './types.ts';
 
+export type VersionBoard = { version?: number; run: Run };
 export type CatalogEntry = { provider: string; id: string; name: string; auth: AuthInfo };
 export class App {
   root: string;
@@ -21,18 +22,34 @@ export class App {
   localModels?: CatalogEntry[];
   /** Today's conditions, computed once: hashing the code and suite on every render would be wasted work. */
   private now?: ReturnType<typeof conditionsNow>;
+  private boardCache = new Map<number | undefined, Run | null>();
   constructor(root: string) { this.root = root; }
-  /** The harness version the leaderboard reads; undefined is today's. */
+  /** The selected harness version. Undefined shows all populated versions on the leaderboard. */
   version?: number;
-  leaderboard(): Run | null {
-    this.now ??= conditionsNow(this.root, this.config, { ...DEFAULT_OPTIONS });
-    const v = this.version === undefined ? undefined : harnessVersions(this.root).find(x => x.version === this.version);
-    if (this.version !== undefined && !v) throw new Error(`No harness version ${this.version}. See npm start -- versions.`);
+  leaderboard(version = this.version): Run | null {
+    if (!this.now) {
+      this.now = conditionsNow(this.root, this.config, { ...DEFAULT_OPTIONS });
+      this.boardCache.clear();
+    }
+    if (this.boardCache.has(version)) return this.boardCache.get(version)!;
+    const v = version === undefined ? undefined : harnessVersions(this.root).find(x => x.version === version);
+    if (version !== undefined && !v) throw new Error(`No harness version ${version}. See npm start -- versions.`);
     // Historical scores must still be read under their original default limits.
     const options = v && v.version <= 3 ? { ...this.now.options, maxTurns: 40, timeout: 900 } : this.now.options;
     const conditions = v ? { ...this.now, options, harnessHash: v.harness, gradingHash: v.grading } : this.now;
     const tasks = this.suite.tasks.filter(t => !this.config.removedTests.includes(t.id));
-    return leaderboard(this.runs, tasks, conditions);
+    const board = leaderboard(this.runs, tasks, conditions);
+    this.boardCache.set(version, board);
+    return board;
+  }
+  leaderboards(): VersionBoard[] {
+    const versions = harnessVersions(this.root);
+    const selected = this.version;
+    const ids = selected !== undefined ? [selected] : versions.length ? versions.map(v => v.version).reverse() : [undefined];
+    return ids.flatMap(version => {
+      const run = this.leaderboard(version);
+      return run ? [{ version, run }] : [];
+    });
   }
   async refresh(): Promise<void> {
     this.now = undefined;
@@ -81,13 +98,14 @@ export class App {
         if (p.completed !== seen) { seen = p.completed; this.track(p.runId); }
         progress(p);
       }, signal);
-    } finally { this.runs = listRuns(this.root); }
+    } finally { this.runs = listRuns(this.root); this.boardCache.clear(); }
   }
   private track(id: string): void {
     const run = readRun(this.root, id);
     if (!run) return;
     const index = this.runs.findIndex(r => r.id === id);
     if (index < 0) this.runs.unshift(run); else this.runs[index] = run;
+    this.boardCache.clear();
   }
   compare(ids: string[]): string {
     const selected = ids.map(id => {

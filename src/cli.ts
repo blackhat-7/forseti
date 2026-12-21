@@ -37,7 +37,7 @@ const help = `FORSETI  ·  evidence-first LLM benchmarks
                   Output limit defaults to the model’s native limit (override with --tokens N).
                   [--allow-metered] [--no-cache] [--fresh] [--parallel N]
   npm start -- parallel N                     How many tries a run makes at once (default 1)
-  npm start -- leaderboard                    Every comparable finished try, all runs
+  npm start -- leaderboard                    All populated harness versions, ranked separately
   npm start -- leaderboard --version N        The same for an older harness version (e.g. 3)
   npm start -- versions                       Harness versions and what changed in each
   npm start -- regrade                        Grade saved tries again by today's graders; calls no model
@@ -69,14 +69,6 @@ async function main() {
   const app = new App(root);
   await app.refresh();
   const [command, action, id] = positionals;
-  if ((!command || command === 'tui' || (command === 'leaderboard' && !values.version)) && !app.leaderboard()) {
-    // Keep the last populated board visible while a new protocol has no results.
-    for (const version of harnessVersions(root).slice(0, -1).reverse()) {
-      app.version = version.version;
-      if (app.leaderboard()) break;
-      app.version = undefined;
-    }
-  }
   if (!command || command === 'tui') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.log(help); return; }
     // Prevent Pi TUI diagnostic logs from being redirected outside this workspace.
@@ -179,9 +171,9 @@ async function main() {
   }
   if (command === 'leaderboard') {
     if (values.version) app.version = Number(values.version);
-    const board = app.leaderboard();
-    if (!board) throw new Error('No finished tries yet. Start with `npm start -- run`.');
-    console.log(comparisonReport([board])); return;
+    const boards = app.leaderboards();
+    if (!boards.length) throw new Error('No finished tries yet. Start with `npm start -- run`.');
+    console.log(boards.map(({ version, run }) => `# Harness v${version ?? 'current'}\n\n${comparisonReport([run])}`).join('\n\n')); return;
   }
   if (command === 'compare') {
     const ids = positionals.slice(1);

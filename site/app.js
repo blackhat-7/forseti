@@ -84,6 +84,7 @@
   function shortLabel(m) { return String(m.label || m.id || "").replace(/\s*·\s*(via Claude Code|local)$/i, ""); }
 
   var data = null;
+  var allVersions = null;
   var compare = []; // model ids, max 4
   var selectedTask = null;
   var selectedModel = null;
@@ -139,7 +140,46 @@
     return list;
   }
 
+  function renderVersionOverview(selectModels) {
+    var host = $("versionBoards"), legacyHeading = $("legacyBoardHeading");
+    if (!host || !legacyHeading) return;
+    host.hidden = !allVersions;
+    legacyHeading.hidden = !allVersions;
+    host.innerHTML = "";
+    if (!allVersions) return;
+    var legacy = data;
+    try {
+      Object.keys(allVersions).reverse().forEach(function (version) {
+        data = allVersions[version];
+        var models = selectModels();
+        if (!models.length) return;
+        var url = new URL(location.href);
+        url.searchParams.set("version", version);
+        url.hash = "leaderboard";
+        var heading = el("h3", null);
+        var link = el("a", null, "Harness v" + version + " · " + models.length + (models.length === 1 ? " model" : " models"));
+        link.href = url.href;
+        heading.appendChild(link);
+        host.appendChild(heading);
+        var wrap = el("div", "table-wrap"), table = el("table", null), headers = el("tr", null);
+        ["Model", "Solved", "Attempts"].forEach(function (name) { headers.appendChild(el("th", null, name)); });
+        var head = el("thead", null); head.appendChild(headers); table.appendChild(head);
+        var body = el("tbody", null);
+        models.forEach(function (m) {
+          var row = el("tr", null), cell = el("td", null), name = el("a", null, m.label || m.id);
+          name.href = url.href;
+          cell.appendChild(name); row.appendChild(cell);
+          row.appendChild(el("td", null, pct(tierScore(m, activeTier))));
+          row.appendChild(el("td", null, int(tierAttempts(m, activeTier))));
+          body.appendChild(row);
+        });
+        table.appendChild(body); wrap.appendChild(table); host.appendChild(wrap);
+      });
+    } finally { data = legacy; }
+  }
+
   function renderLeaderboard() {
+    renderVersionOverview(filteredModels);
     var host = $("leaderboardRows"), empty = $("leaderboardEmpty");
     if (!host) return;
     host.innerHTML = "";
@@ -556,8 +596,8 @@
         if (!json || typeof json !== "object") throw new Error("Invalid data");
         var versions = $("benchmarkVersion"), selected = new URLSearchParams(location.search).get("version");
         var boards = json.boards || {};
-        var latest = Object.keys(boards).reverse().find(function (v) { return boards[v].models.some(function (m) { return !m.synthetic && m.counted > 0; }); }) || "legacy";
-        selected = selected === "legacy" || Object.hasOwn(boards, selected) ? selected : latest;
+        selected = selected === "legacy" || Object.hasOwn(boards, selected) ? selected : "all";
+        allVersions = selected === "all" ? boards : null;
         if (versions) {
           Object.keys(boards).forEach(function (version) {
             var option = document.createElement("option");
@@ -565,7 +605,7 @@
             option.textContent = "v" + version + " · time-based";
             versions.appendChild(option);
           });
-          versions.value = Object.hasOwn(boards, selected) ? selected : "legacy";
+          versions.value = selected;
           versions.addEventListener("change", function () {
             var url = new URL(location.href);
             url.searchParams.set("version", versions.value);

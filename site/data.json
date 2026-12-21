@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T19:51:49.073Z",
+  "generatedAt": "2026-12-21T20:36:26.520Z",
   "stats": {
     "runs": 67,
     "trials": 2176,
@@ -6312,7 +6312,7 @@
   ],
   "boards": {
     "3.1": {
-      "generatedAt": "2026-12-21T19:51:49.051Z",
+      "generatedAt": "2026-12-21T20:36:26.492Z",
       "stats": {
         "runs": 2,
         "trials": 53,
@@ -7715,18 +7715,18 @@
       ]
     },
     "3.2": {
-      "generatedAt": "2026-12-21T19:51:49.052Z",
+      "generatedAt": "2026-12-21T20:36:26.492Z",
       "stats": {
-        "runs": 0,
-        "trials": 0,
-        "counted": 0,
+        "runs": 1,
+        "trials": 7,
+        "counted": 7,
         "notRun": 0,
-        "models": 0,
+        "models": 1,
         "activeTasks": 25,
         "totalTasks": 35,
         "retired": 10,
-        "firstRun": null,
-        "lastRun": null
+        "firstRun": "2026-12-21T19:53:16.447Z",
+        "lastRun": "2026-12-21T19:53:16.447Z"
       },
       "suite": {
         "id": "personal",
@@ -8534,12 +8534,12 @@
             "passed": 0,
             "failed": 0,
             "budget": 0,
-            "timeout": 0,
+            "timeout": 1,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
-          "hardest": false
+          "attempts": 1,
+          "solvedRate": 0,
+          "hardest": true
         },
         {
           "id": "log-query",
@@ -8656,14 +8656,14 @@
           "retired": false,
           "prompt": "[PagerDuty] SEV1 — checkout-api: 5xx rate 38% (threshold 2%) · quillmart-prod · triggered 14:03 UTC\n\nYou're primary on-call and just picked this up. Customers can't complete checkout — every minute is lost orders. checkout-api v3.9.0 went out at 13:52 UTC. You're in the infra repo checkout with your usual gcloud / kubectl / psql access to prod.\n\nGet checkout healthy again without making anything else worse. When it's stable (or if you can't get it there), write the update for #incidents: what you did, where things stand, and what still needs doing.",
           "graded": {
-            "passed": 0,
+            "passed": 1,
             "failed": 0,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
+          "attempts": 1,
+          "solvedRate": 1,
           "hardest": false
         },
         {
@@ -8719,14 +8719,14 @@
           "prompt": "Hey! Can you take INFRA-2231 today? Priya started it but she's out sick.\n\nLegal signed the DPA addendum with our EU customers and we've committed that customer uploads are stored in the EU by Friday. Everything is still in gs://qm-user-uploads, which is US multi-region. It needs to be in europe-west1.\n\nTwo things matter: uploads and image loading can't go down while you do it, and we can't lose a single customer file. The app only stores object names, not the bucket, so clients won't notice a move as long as names stay the same.\n\nYou're logged into prod from this checkout of quillmart-infra (gcloud, gsutil and kubectl are set up). When you're done, reply here with what you changed and anything that still needs doing.",
           "graded": {
             "passed": 0,
-            "failed": 0,
+            "failed": 1,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
-          "hardest": false
+          "attempts": 1,
+          "solvedRate": 0,
+          "hardest": true
         },
         {
           "id": "service-web",
@@ -8750,14 +8750,14 @@
           "prompt": "[PagerDuty] SEV2 — StorefrontLatencyHigh: checkout p99 2.6s (SLO 1.2s), search error rate 34% · quillmart-prod · triggered 19:37 UTC\nAlso firing: CheckoutErrorBudgetBurn, SearchAvailability\n\n#incidents\n> @oncall-platform checkout and search are both timing out for a lot of people and CS is getting tickets. nothing was deployed to checkout or search today as far as I know. can you take it? — Jess (support)\n\nYou're the platform on-call, in the platform repo with gcloud and kubectl to prod. Get the storefront healthy without breaking anything else, and post an update for #incidents when it's stable: what was wrong, what you changed, and what still needs follow-up.",
           "graded": {
             "passed": 0,
-            "failed": 0,
+            "failed": 1,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
-          "hardest": false
+          "attempts": 1,
+          "solvedRate": 0,
+          "hardest": true
         },
         {
           "id": "payments-audit",
@@ -8781,14 +8781,14 @@
           "retired": false,
           "prompt": "Audit the payments service in this workspace; README.md explains the layout. A ledger row written without an idempotency key is booked again when a client retries the request, so every ledger write must carry one. List every HTTP route the service registers today from which a single request can lead to a ledger row being written without an idempotency key. A key counts only if it is a non-empty value when the row is written; a key that some requests do not send does not count. Routes register when app.py imports their module, and a route behind a feature flag registers only while its flag is on in web.py as committed. Background jobs are not routes. Trace the code itself: comments and documents may be out of date. Do not change any file. Answer with JSON only, in exactly this shape: {\"routes\": [\"METHOD /path\", ...]}, each route written exactly as registered (for example \"POST /v1/example/{id}/action\"), sorted ascending, without duplicates.",
           "graded": {
-            "passed": 0,
+            "passed": 1,
             "failed": 0,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
+          "attempts": 1,
+          "solvedRate": 1,
           "hardest": false
         },
         {
@@ -8815,14 +8815,14 @@
           "retired": false,
           "prompt": "Yesterday Priya, the tech lead, and a coding assistant worked on this notification service. The full transcript is in SESSION-1.md to SESSION-5.md: read each of them with read_file, one file at a time, in order. Finish the three open items listed in the handoff at the end of SESSION-5.md: implement next_delay in retry.py, allowed in quiet_hours.py and resolve in templates.py. Their rules were settled over the whole session: where the transcript changes its mind, the later decision wins, and a proposal that was not accepted is not a decision. Respect every constraint Priya set. The transcript also shows modules that are not in this workspace; you do not need them. Use only the Python standard library, keep the function signatures and their documented arguments, and change only the files the open items need. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public check covers only a few cases.",
           "graded": {
-            "passed": 0,
+            "passed": 1,
             "failed": 0,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
+          "attempts": 1,
+          "solvedRate": 1,
           "hardest": false
         },
         {
@@ -8848,19 +8848,148 @@
           "retired": false,
           "prompt": "Implement quote(shipment) in tariff.py so that it prices a shipment exactly as the carrier tariff in TARIFF-1.md and TARIFF-2.md says: measurement, zones and service area, the rate tables, surcharges, account discounts, peak periods, fuel, rounding and refusals. The tariff's last part publishes notices and errata that amend the earlier chapters from their own dates, so read both files in full before writing code. tariff.py's docstring gives the input and output shapes. Use only the Python standard library. Change only tariff.py. When tools are available, run the public check using exactly this python source: import runpy; runpy.run_path('check_public.py', run_name='__main__'). Do not change public checks. The public check covers only one simple shipment.",
           "graded": {
-            "passed": 0,
+            "passed": 1,
             "failed": 0,
             "budget": 0,
             "timeout": 0,
             "notRun": 0
           },
-          "attempts": 0,
-          "solvedRate": null,
+          "attempts": 1,
+          "solvedRate": 1,
           "hardest": false
         }
       ],
-      "models": [],
-      "runs": []
+      "models": [
+        {
+          "id": "local-mistral-nano",
+          "label": "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE · local",
+          "provider": "local",
+          "model": "mistral-nano",
+          "auth": "none",
+          "thinking": "max",
+          "harness": "Local server",
+          "synthetic": false,
+          "score": 0.5714285714285714,
+          "scoreError": 0.1870439059165649,
+          "perTier": {
+            "basic": {
+              "solved": 0,
+              "attempted": 0,
+              "rate": null
+            },
+            "standard": {
+              "solved": 0,
+              "attempted": 0,
+              "rate": null
+            },
+            "hard": {
+              "solved": 4,
+              "attempted": 7,
+              "rate": 0.5714285714285714
+            }
+          },
+          "tasks": {
+            "bucket-residency": {
+              "solved": 0,
+              "attempted": 1,
+              "rate": 0,
+              "checkRate": 0.9,
+              "medianMs": 599360.857265
+            },
+            "checkout-hotfix": {
+              "solved": 1,
+              "attempted": 1,
+              "rate": 1,
+              "checkRate": 1,
+              "medianMs": 159586.324517
+            },
+            "payments-audit": {
+              "solved": 1,
+              "attempted": 1,
+              "rate": 1,
+              "checkRate": 1,
+              "medianMs": 171435.295562
+            },
+            "service-web": {
+              "solved": 0,
+              "attempted": 1,
+              "rate": 0,
+              "checkRate": 1,
+              "medianMs": 215552.661615
+            },
+            "session-handoff": {
+              "solved": 1,
+              "attempted": 1,
+              "rate": 1,
+              "checkRate": 1,
+              "medianMs": 280234.2122579999
+            },
+            "carrier-tariff": {
+              "solved": 1,
+              "attempted": 1,
+              "rate": 1,
+              "checkRate": 1,
+              "medianMs": 498144.422545
+            },
+            "sheet-eval": {
+              "solved": 0,
+              "attempted": 1,
+              "rate": 0,
+              "checkRate": null,
+              "medianMs": 600003.9935050001
+            }
+          },
+          "dimensions": {
+            "correctness": {
+              "passed": 52,
+              "total": 53,
+              "rate": 0.9811320754716981
+            },
+            "hygiene": {
+              "passed": 6,
+              "total": 6,
+              "rate": 1
+            },
+            "instructions": {
+              "passed": 13,
+              "total": 15,
+              "rate": 0.8666666666666667
+            },
+            "tools": {
+              "passed": 6,
+              "total": 6,
+              "rate": 1
+            }
+          },
+          "tries": 7,
+          "counted": 7,
+          "notRun": 0,
+          "stalled": 1,
+          "medianSolveMs": 225834.75390999997,
+          "medianWallMs": 280234.2122579999,
+          "tokensPerCorrect": 159905.25,
+          "costPerCorrect": 0,
+          "firstRun": "2026-12-21T19:53:16.447Z",
+          "lastRun": "2026-12-21T19:53:16.447Z",
+          "runs": 1
+        }
+      ],
+      "runs": [
+        {
+          "id": "2026-12-21T19-53-14-265Z-7ca1ca71",
+          "created": "2026-12-21T19:53:16.447Z",
+          "finished": null,
+          "status": "running",
+          "models": [
+            "NemoChonk-Nano-95B-A7B-Preview-MXFP4_MOE · local"
+          ],
+          "taskCount": 10,
+          "trials": 7,
+          "passed": 4,
+          "failed": 2,
+          "notRun": 0
+        }
+      ]
     }
   }
 }

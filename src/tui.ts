@@ -7,7 +7,7 @@ import {
   matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi,
   type Component, type Focusable, type TuiMouseEvent,
 } from '@earendil-works/pi-tui';
-import type { App, CatalogEntry } from './app.ts';
+import type { App, CatalogEntry, VersionBoard } from './app.ts';
 import { comparisonReport, impactOf, LABEL, STALL, SKILL_NAME, TIER_NAME, FINISHED, bar, outcome, ranking, scorecards, separated, taskCell, type ModelCard } from './report.ts';
 import { DEFAULT_OPTIONS } from './config.ts';
 import { LOCAL } from './local.ts';
@@ -23,7 +23,7 @@ import { InterviewBoard } from './ui/interview.ts';
 const HOME = 0, INTERVIEW = 1, LIVE = 2, MODELS = 3, TESTS = 4, RUNS = 5, SETTINGS = 6;
 /** The header's brand mark; `headerHits` needs its exact width to know where the pills start. */
 const BRAND = '◆ forseti';
-type UIApp = Pick<App, 'root' | 'version' | 'config' | 'suite' | 'runs' | 'catalog' | 'localModels' | 'persist' | 'refresh' | 'run' | 'compare' | 'exportReport' | 'leaderboard' | 'addModel' | 'addTest' | 'authFor' | 'setLocalUrl' | 'probeLocal'>;
+type UIApp = Pick<App, 'root' | 'version' | 'config' | 'suite' | 'runs' | 'catalog' | 'localModels' | 'persist' | 'refresh' | 'run' | 'compare' | 'exportReport' | 'leaderboard' | 'leaderboards' | 'addModel' | 'addTest' | 'authFor' | 'setLocalUrl' | 'probeLocal'>;
 type Dialog = 'picker' | 'auth' | 'test' | 'delete' | 'cancel' | 'preflight' | 'billing' | 'report' | 'evidence' | 'help' | 'local';
 
 export class Dashboard implements Component, Focusable {
@@ -52,6 +52,7 @@ export class Dashboard implements Component, Focusable {
   private reportOffset = 0;
   private reportMode: 'summary' | 'full' = 'summary';
   private reportRuns: Run[] = [];
+  private reportBoards?: VersionBoard[];
   /** The run in progress and every try in it, read from disk so a run started anywhere shows the same. */
   private watcher: LiveWatch;
   /** Finished tries of the live run at the last look. */
@@ -72,7 +73,7 @@ export class Dashboard implements Component, Focusable {
   private options: RunOptions = { ...DEFAULT_OPTIONS };
   /** `comparisonPage` re-ranks and re-formats every model on every call; a live run repaints up to
    * 10x/s, so Home's mini chart is worth remembering until the board it was built from moves on. */
-  private boardCache?: { key: string; lines: string[] };
+  private boardCache = new Map<string, { key: string; lines: string[] }>();
   private cardsCache?: { key: string; cards: ModelCard[] };
 
   /** Supplied by launchTui so panels fill the real window instead of a fixed 12 rows. */
@@ -206,13 +207,14 @@ export class Dashboard implements Component, Focusable {
     }
     // The leaderboard is what this tool is for, so it opens from anywhere.
     if (data === 'L') {
-      const board = this.app.leaderboard();
-      if (!board) throw new Error('No finished tries yet. Start with r.');
-      this.report = terminalReport(comparisonReport([board])); this.reportRuns = [board]; this.reportOffset = 0; this.reportMode = 'summary'; this.dialog = 'report'; return;
+      const boards = this.app.leaderboards();
+      if (!boards.length) throw new Error('No finished tries yet. Start with r.');
+      this.report = terminalReport(boards.map(({ version, run }) => `# Harness v${version ?? 'current'}\n\n${comparisonReport([run])}`).join('\n\n'));
+      this.reportBoards = boards; this.reportRuns = boards.map(b => b.run); this.reportOffset = 0; this.reportMode = 'summary'; this.dialog = 'report'; return;
     }
-    // Older harness versions keep their own leaderboard; V steps back through them, then to today's.
+    // V cycles from all populated versions through each individual version.
     if (data === 'V' && this.tab === HOME) {
-      const versions = harnessVersions(this.app.root).map(v => v.version).slice(0, -1).reverse();
+      const versions = harnessVersions(this.app.root).map(v => v.version).reverse();
       this.app.version = versions[this.app.version === undefined ? 0 : versions.indexOf(this.app.version) + 1];
       return;
     }
@@ -245,7 +247,7 @@ export class Dashboard implements Component, Focusable {
       const run = this.app.runs[index];
       if (key('space') && run) { if (this.selectedRuns.has(run.id)) this.selectedRuns.delete(run.id); else this.selectedRuns.add(run.id); }
       if (key('enter') && run) { this.detailRun = run; this.trialIndex = 0; this.reportOffset = 0; this.dialog = 'evidence'; }
-      if (data === 'c') { const ids = this.runIds(); this.report = terminalReport(this.app.compare(ids)); this.reportRuns = this.app.runs.filter(r => ids.includes(r.id)); this.reportOffset = 0; this.reportMode = 'summary'; this.dialog = 'report'; }
+      if (data === 'c') { const ids = this.runIds(); this.report = terminalReport(this.app.compare(ids)); this.reportBoards = undefined; this.reportRuns = this.app.runs.filter(r => ids.includes(r.id)); this.reportOffset = 0; this.reportMode = 'summary'; this.dialog = 'report'; }
       if (data === 'e') this.export();
     } else if (this.tab === SETTINGS && (key('space') || key('enter'))) {
       const judge = this.app.config.judge;
@@ -260,8 +262,12 @@ export class Dashboard implements Component, Focusable {
    * 'leaderboard' and only its `created` and trial count move when a new try lands on it. */
   private miniChart(board: Run, width: number): string[] {
     const key = `${board.created}:${board.trials.length}:${width}`;
-    if (this.boardCache?.key !== key) this.boardCache = { key, lines: comparisonPage([board], width, false, true) };
-    return this.boardCache.lines;
+    let cached = this.boardCache.get(board.harnessHash);
+    if (cached?.key !== key) {
+      cached = { key, lines: comparisonPage([board], width, false, true) };
+      this.boardCache.set(board.harnessHash, cached);
+    }
+    return cached.lines;
   }
   /**
    * Home's first row: who leads, whether the lead is real, how much evidence is behind it, and the
@@ -581,16 +587,26 @@ export class Dashboard implements Component, Focusable {
       const enabled = this.models();
       if (busy) { row(); homeCard(this.watcher, inner, Boolean(this.controller?.signal.aborted), Date.now()).forEach(row); row(END); }
       // The answer comes first: who leads, by how much, on what evidence, then the chart behind it.
-      const board = this.app.leaderboard();
+      const boards = this.app.leaderboards();
       row();
       const versions = harnessVersions(this.app.root);
-      const version = this.app.version === undefined ? versions.at(-1) : versions.find(v => v.version === this.app.version);
-      head(version ? `Leaderboard · harness v${version.version}` : 'Leaderboard', `${board ? 'L for the full page · ' : ''}V for versions`);
-      this.headline(board, inner).forEach(line => row(line));
-      if (version && this.app.version !== undefined) prose(`${version.date} · ${version.note}`, faint);
-      row();
-      if (board) this.miniChart(board, inner).forEach(line => row(line));
-      else prose('No finished tries yet. Press r to run the suite.', faint);
+      const selected = versions.find(v => v.version === this.app.version);
+      head(selected ? `Leaderboard · harness v${selected.version}` : boards.length > 1 ? 'Leaderboard · all versions' : 'Leaderboard', `${boards.length ? 'L for the full page · ' : ''}V for versions`);
+      if (selected) prose(`${selected.date} · ${selected.note}`, faint);
+      if (boards.length <= 1) {
+        const board = boards[0]?.run ?? null;
+        if (!selected && boards[0]?.version !== undefined) row(bold(`Harness v${boards[0].version}`));
+        this.headline(board, inner).forEach(line => row(line));
+        row();
+        if (board) this.miniChart(board, inner).forEach(line => row(line));
+        else prose('No finished tries yet. Press r to run the suite.', faint);
+      } else {
+        for (const { version, run } of boards) {
+          row(bold(`Harness v${version} · ${count(run.models.length, 'model')}`));
+          this.miniChart(run, inner).slice(2).forEach(line => row(line));
+          row();
+        }
+      }
       row();
       // What r would do: the shape in bold, the limits after it, then whose credential pays.
       head('Next run', 'r to review');
@@ -890,7 +906,9 @@ export class Dashboard implements Component, Focusable {
       row();
       let body: string[];
       let chrome = 5;
-      if (summary) body = comparisonPage(this.reportRuns, width, this.everyTask);
+      if (summary) body = this.reportBoards
+        ? this.reportBoards.flatMap(({ version, run }) => [bold(`Harness v${version ?? 'current'}`), ...comparisonPage([run], width, this.everyTask), ''])
+        : comparisonPage(this.reportRuns, width, this.everyTask);
       else {
         let content = this.report;
         if (this.dialog === 'evidence') {
