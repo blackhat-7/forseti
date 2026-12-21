@@ -335,7 +335,7 @@ test('a tier or skill cell says what it left out, and a thin cell earns no place
   assert.match(report, /\(–\) no place: half or more of these tasks were not graded/);
   assert.match(report, /\| refused \| \*\*100%\*\* .*\| rests on 1 of 2 hard tasks \|/, 'the rank line says what the score rests on');
   assert.match(report, /Each difficulty level counts equally/);
-  assert.match(report, /stalls ran out of turns or time on 2 tries \(counted as unsolved\)\./);
+  assert.match(report, /stalls exhausted a budget on 2 tries \(counted as unsolved\)\./);
   assert.doesNotMatch(report, /if stalls count/);
   assert.match(report, /\| h1 · Hard \| · \| 2\/2 ✓ \| 0\/2 ✗ · ran out ×2 \|/);
 });

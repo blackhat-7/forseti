@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripVTControlCharacters } from 'node:util';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { Dashboard, terminalText } from '../src/tui.ts';
@@ -505,7 +505,7 @@ test('the comparison page ranks with ties, splits by difficulty and names each h
   assert.doesNotMatch(f.text(120), /Basic \(|Hard \(/);
 });
 
-test('a model that ran out of turns says so beside its score', () => {
+test('a model that exhausted a budget says so beside its score', () => {
   // The comparison page scrolls like the report, so a tall window is what shows it whole.
   const f = fixture('subscription', 200);
   const good = f.run.trials[0]!;
@@ -516,7 +516,7 @@ test('a model that ran out of turns says so beside its score', () => {
   f.key('6', ' ', 'c');
   const text = f.text(120);
   // Reworded from a "Stalled" column to a sentence under the ranking, in plain words.
-  assert.match(text, /Ran out of turns or time, counted as unsolved: [^\n]*×1/);
+  assert.match(text, /Budget exhausted, counted as unsolved: [^\n]*×1/);
   // Changed 2026-09-27: a stall used to be left out of the score. Tasks now size their own budget,
   // so running out is an unsolved try and the score says 50%, not 100%.
   assert.match(text, /Example model\s+[█▏▎▍▌▋▊▉░]+\s+50%/);
@@ -528,7 +528,7 @@ test('a model that ran out of turns says so beside its score', () => {
   f.app.runs = [{ ...f.run, trials: [good] }];
   f.key('c');
   // The grid legend always explains "ran out", so the check is on the per-model sentence.
-  assert.doesNotMatch(f.text(120), /ran out of turns or time on/);
+  assert.doesNotMatch(f.text(120), /Budget exhausted, counted as unsolved:/);
 });
 
 test('a tier or skill cell the provider left short says so, and earns no place', () => {
@@ -878,6 +878,14 @@ test('the running screen shows progress, a tally per model and the finished trie
   assert.match(text, /✗\s+Claude haiku\s+Task two\s+1\/2 checks\s+1\.5m\s+3k tokens/);
   assert.match(text, /✓\s+Claude opus\s+Task one/);
   assert.ok(text.indexOf('Task three') < text.indexOf('Task two') && text.indexOf('Task two') < text.indexOf('Task one'), 'newest first');
+  // A v3.1 output limit can end a try even though its turns are unlimited.
+  const manifest = join(root, 'runs', 'live', 'run.json');
+  const saved = JSON.parse(readFileSync(manifest, 'utf8')) as Run;
+  saved.options.maxTurns = 0;
+  saved.trials[2] = { ...saved.trials[2]!, status: 'budget' };
+  writeFileSync(manifest, JSON.stringify(saved));
+  f.progress({ completed: 3, total: 4, model: 'x', task: 'y', phase: 'done', runId: 'live' });
+  assert.match(f.text(100), /Task three\s+out of tokens/);
   rmSync(root, { recursive: true, force: true });
   assert.doesNotMatch(text, /via Claude Code/, 'names, not provenance');
   for (const width of [40, 80, 120]) f.ui.render(width).forEach(row => assert.ok(visibleWidth(row) <= width, `width ${width}: ${visibleWidth(row)}`));

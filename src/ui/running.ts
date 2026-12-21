@@ -266,7 +266,7 @@ export class LiveView {
       const names = finished.map(t => nick(run!.models.find(m => m.id === t.model)?.label ?? t.model)), nameW = Math.min(28, Math.max(...names.map(width_)) + 2);
       out.push('', ...cards([`${CARD}Finished\u0000newest first`, ...finished.map((t, i) => {
         const correct = t.checks.filter(c => c.dimension === 'correctness');
-        const what = !FINISHED.includes(t.status) ? 'not run' : t.status === 'timeout' ? 'out of time' : t.status === 'budget' ? 'out of turns' : solved(t) ? 'solved' : `${correct.filter(c => c.passed).length}/${correct.length} checks`;
+        const what = !FINISHED.includes(t.status) ? 'not run' : t.status === 'timeout' ? 'out of time' : t.status === 'budget' ? (run!.options.maxTurns ? 'out of budget' : 'out of tokens') : solved(t) ? 'solved' : `${correct.filter(c => c.passed).length}/${correct.length} checks`;
         const made = t.tokens?.output ?? 0, tokens = t.tokens ? `${made < 1000 ? '<1k' : `${Math.round(made / 1000)}k`} tokens` : '';
         const tail = `${padTo(what, 14)}${duration(t.wallMs).padStart(6)}${tokens.padStart(12)}`;
         const task = run!.tasks.find(x => x.id === t.task);

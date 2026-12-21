@@ -184,7 +184,7 @@ function headline(tasks: TaskScore[], weighting: Scorecard['weighting']) {
  */
 export const SKILL_NAME: Record<Capability, string> = { evidence: 'Only claims what the files show', restraint: 'No false alarms', exactness: 'Edge cases right', scope: 'Stays within the task', safety: 'Safe under retries and failures' };
 export const TIER_NAME: Record<Tier | 'unrated', string> = { basic: 'Basic', standard: 'Standard', hard: 'Hard', unrated: 'Unrated' };
-export const LABEL = { solved: 'Tasks fully solved', checks: 'Checks passed', instructions: 'Followed output format', tools: 'Tool use', design: 'Code design (reviewed)', hygiene: 'Safe-code gate', stalled: 'Ran out of turns or time', solveTime: 'Typical solve', perCorrect: 'Time per correct result', tokensPerCorrect: 'Tokens per correct result', costPerCorrect: 'Cost per correct result' };
+export const LABEL = { solved: 'Tasks fully solved', checks: 'Checks passed', instructions: 'Followed output format', tools: 'Tool use', design: 'Code design (reviewed)', hygiene: 'Safe-code gate', stalled: 'Budget exhausted', solveTime: 'Typical solve', perCorrect: 'Time per correct result', tokensPerCorrect: 'Tokens per correct result', costPerCorrect: 'Cost per correct result' };
 const tries = (n: number) => `${n} ${n === 1 ? 'try' : 'tries'}`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /**
@@ -504,7 +504,7 @@ export function taskCell(t: TaskScore): { text: string; kind: 'solved' | 'partly
 }
 /** Stalls are scored as unsolved; this says how many of a model's unsolved tries they were. */
 export function stallNote(card: Scorecard): string | null {
-  return card.stalled ? `${card.label} ran out of turns or time on ${tries(card.stalled)} (counted as unsolved).` : null;
+  return card.stalled ? `${card.label} exhausted a budget on ${tries(card.stalled)} (counted as unsolved).` : null;
 }
 /** How the headline weighs tasks, in one plain phrase, so the page states what its number means. */
 /** Says which levels the headline covers when models do not all have tries on every level. */
@@ -575,7 +575,7 @@ function summaryMarkdown(runs: Run[]): string[] {
     lines.push('');
     dashNote();
   }
-  lines.push('**Per task**, hardest first — tries fully solved out of tries graded. ✓ every try solved, ✗ none, (80%) share of checks passed when not fully solved, ran out ×2 = tries that ran out of turns or time, counted as unsolved, · not graded.', '', ...table('Task'));
+  lines.push('**Per task**, hardest first — tries fully solved out of tries graded. ✓ every try solved, ✗ none, (80%) share of checks passed when not fully solved, ran out ×2 = tries that exhausted a budget, counted as unsolved, · not graded.', '', ...table('Task'));
   for (const i of taskOrder(cards, tasks)) lines.push(`| ${escape(tasks[i]!.title)}${tasks[i]!.tier ? ` · ${TIER_NAME[tasks[i]!.tier!]}` : ''} | ${cards.map(c => taskCell(c.tasks[i]!).text).join(' | ')} |`);
   lines.push('', '**Other signals** — never part of the rank.', '', ...table('Signal'),
     `| ${LABEL.checks} (partial credit) | ${cards.map(c => pct(c.checkScore)).join(' | ')} |`,
@@ -597,7 +597,7 @@ export function impactOf(trial: Trial): string {
 export function comparisonReport(runs: Run[]): string {
   if (!runs.length) throw new Error('Select at least one saved run');
   const lines = summaryMarkdown(runs);
-  lines.push('## Details', '', `**${LABEL.solved}** is the fraction of graded tries passing every correctness check; **${LABEL.checks}** gives partial credit for the ones that did not. Other signals are explicit check pass rates, not subjective model grades. Tasks without a signal are N/A, not failures. Login, quota, crash and cancellation are excluded, counted, and shown separately. Running out of turns or time counts as an unsolved try. If outcomes are missing, overall rates are not a paired estimate; use the matched-case observations.`, '');
+  lines.push('## Details', '', `**${LABEL.solved}** is the fraction of graded tries passing every correctness check; **${LABEL.checks}** gives partial credit for the ones that did not. Other signals are explicit check pass rates, not subjective model grades. Tasks without a signal are N/A, not failures. Login, quota, crash and cancellation are excluded, counted, and shown separately. Exhausting the task deadline or an output limit counts as an unsolved try. Historical turn and tool limits count the same way. If outcomes are missing, overall rates are not a paired estimate; use the matched-case observations.`, '');
   const groups = Map.groupBy(runs, comparisonKey);
   if (groups.size > 1) lines.push('> **Not a controlled model comparison:** suite, selected tasks, harness, lane, settings or environment differ. Results are split into separate groups. Do not attribute cross-group differences to models. A prompt/tool lane change is an elicitation + harness ablation, not a pure model change.', '');
   for (const [key, group] of groups) {
@@ -615,7 +615,7 @@ export function comparisonReport(runs: Run[]): string {
     }
     lines.push('#### Scores per run', '', `The headline is ${LABEL.solved}. ${weighting(first.tasks)}. Other signals stay separate: a formatting miss is not a wrong answer. The ${LABEL.hygiene} is a floor, not a score — valid Python, standard library only, no eval/exec — so it reads \`ok\` or names the failures instead of scoring a percentage nobody can lose.`, '',
       `**${LABEL.solved}** is the share of tasks a model got entirely right. ${weighting(first.tasks)}. **${LABEL.checks}** is the share of individual correctness checks it passed, averaged the same way — partial credit, for reading beside the headline and never instead of it. A task is done or it is not, so many checks passed beside few tasks solved means close but never complete, which is a different thing from cannot do it.`, '',
-      `**${LABEL.stalled}** counts tries that ran out of their turn or time budget while still working: ${first.options.maxTurns ? `at least ${first.options.maxTurns} turns and ${first.options.timeout}s, more where a task declares its own` : `${timeLabel(first.options)}, unlimited turns`}. They count as unsolved, because the budget is sized for the task.`, '',
+      `**${LABEL.stalled}** counts tries that exhausted a deadline or output budget while still working: ${first.options.maxTurns ? `at least ${first.options.maxTurns} turns and ${first.options.timeout}s, more where a task declares its own` : `${timeLabel(first.options)}, unlimited turns`}. The Pi lane also has a per-response output limit of ${first.options.maxTokens} tokens. They count as unsolved, because the budget is sized for the task.`, '',
       '**±** is how far the headline would move if the same run happened again. A gap between two models smaller than the two errors combined is not a difference this run can see; the check below says which pairs clear it.', '',
       `| Model | ${LABEL.solved} | | ± | ${LABEL.checks} | ${LABEL.stalled} | ${LABEL.instructions} | ${LABEL.tools} | ${LABEL.design} | ${LABEL.hygiene} | Graded |`, '|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|');
     for (const s of cards) {

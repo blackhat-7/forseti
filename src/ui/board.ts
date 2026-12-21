@@ -96,7 +96,7 @@ export function comparisonPage(runs: Run[], width: number, everyTask: boolean, c
       row(truncateToWidth(`${bold(padTo(nick(v.a.label), aW + 1))} ${v.clear ? green('beats    ') : muted('tied with')} ${padTo(nick(v.b.label), bW + 1)} ${detail}`, width, '…'));
     }
     if (noLeader(ranked)) prose(NO_LEADER, faint);
-    if (stalled.length) prose(`Ran out of turns or time, counted as unsolved: ${stalled.map(c => `${nick(c.label)} ×${c.stalled}`).join(' · ')}`, amber);
+    if (stalled.length) prose(`Budget exhausted, counted as unsolved: ${stalled.map(c => `${nick(c.label)} ×${c.stalled}`).join(' · ')}`, amber);
   }
   row();
 
@@ -127,7 +127,7 @@ export function comparisonPage(runs: Run[], width: number, everyTask: boolean, c
     row();
   }
   out.push(`${CARD}Per task\u0000hardest first`);
-  prose('Tries solved out of tries finished. ✓ all, ✗ none, (80%) checks passed when not solved, out×2 ran out of turns or time, · no try.', faint);
+  prose('Tries solved out of tries finished. ✓ all, ✗ none, (80%) checks passed when not solved, out×2 exhausted a budget, · no try.', faint);
   columns();
   const paint = { solved: green, partly: amber, unsolved: rose, none: faint };
   const order = taskOrder(cards, tasks);
