@@ -253,6 +253,15 @@
         "claude-local",
         "--offline"
       ]
+    },
+    {
+      "id": "local-mistral-nano",
+      "label": "Mistral 5 Nano · local",
+      "provider": "local",
+      "model": "mistral-nano",
+      "auth": "none",
+      "enabled": true,
+      "thinking": "high"
     }
   ],
   "judge": {

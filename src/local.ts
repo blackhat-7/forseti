@@ -67,7 +67,9 @@ export function localModels(url: string, ids: string[], contexts: Record<string,
     auth: { apiKey: { name: 'Local server (no key)', resolve: async () => ({ auth: { apiKey: 'none' }, source: 'none' }) } },
     models: ids.map((id): Model<'openai-completions'> => ({
       id, name: shortName(id), api: 'openai-completions', provider: LOCAL, baseUrl, reasoning: true, input: ['text'],
-      thinkingLevelMap: { minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
+      thinkingLevelMap: id === 'mistral-nano'
+        ? { minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' }
+        : { minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: null },
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: contexts[id] ?? 32_768, maxTokens: 8192,
       compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens', thinkingFormat: 'chat-template',
         chatTemplateKwargs: { enable_thinking: { $var: 'thinking.enabled' }, preserve_thinking: true, reasoning_effort: { $var: 'thinking.effort', omitWhenOff: true } } },

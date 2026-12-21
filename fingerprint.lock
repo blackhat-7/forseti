@@ -1,7 +1,7 @@
 {
   "scheme": 2,
-  "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
-  "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
+  "harness": "bb6452847c39188e67f51c6db2e1bab80137c33ecaf8898a4c1ee71f401377b1",
+  "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
   "files": [
     "adapter.ts",
     "auth.ts",
@@ -30,7 +30,7 @@
     "types.ts",
     "world.ts"
   ],
-  "note": "Local models retry a dropped connection once: llama-server closes idle sockets after 5 s and a long in-process tool can make the next request reuse a closed socket",
+  "note": "Map Nano max effort to its native chat-template level; retain v3 because no scored prior try changed",
   "equivalent": [
     {
       "was": "e9ef57a27baa290ca498be82e674e01d1fafb18b95b0ccbf4655d8f8d80d1404",
@@ -64,9 +64,15 @@
     },
     {
       "was": "de9cb9ac26aec030953e94558f0a540e0d4827380e56a2d3aad183e203c25eab",
-      "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
-      "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
-      "note": "Local models retry a dropped connection once (9d15222). Changes only tries that died with a provider connection error, which are never scored; cloud tries and every finished local try ran the same. Tries recorded under v3 stay current."
+      "harness": "bb6452847c39188e67f51c6db2e1bab80137c33ecaf8898a4c1ee71f401377b1",
+      "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
+      "note": "Local models retry a dropped connection once (9d15222). Changes only tries that died with a provider connection error, which are never scored; cloud tries and every finished local try ran the same. Tries recorded under v3 stay current. Nano thinking support changes only Mistral Nano medium, xhigh and max. No scored v3 try used those settings; all other models and graders behave identically."
+    },
+    {
+      "was": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
+      "harness": "bb6452847c39188e67f51c6db2e1bab80137c33ecaf8898a4c1ee71f401377b1",
+      "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
+      "note": "Nano thinking support changes only Mistral Nano medium, xhigh and max. No scored v3 try used those settings; all other models and graders behave identically."
     }
   ],
   "versions": [
@@ -86,8 +92,8 @@
     },
     {
       "version": 3,
-      "harness": "9b8e1acfbb52f725f674c1c68ba90a645391ccd0d315af1cc220a77904fbda6c",
-      "grading": "94e797b6aa89a8d7dea9d892aefdaaaecc15a2005d3d77d0fe8ee78a42bf57f6",
+      "harness": "bb6452847c39188e67f51c6db2e1bab80137c33ecaf8898a4c1ee71f401377b1",
+      "grading": "968441dd1d385db27f15fb7dc3f558ae5d1af853c4ea4c3e80991088cf11231f",
       "note": "Claude Code lane lists the python tool from the first turn (alwaysLoad), not behind ToolSearch",
       "date": "2026-11-10"
     }
