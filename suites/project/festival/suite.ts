@@ -33,6 +33,8 @@ function reference(variant: string, phase: Phase, treatment = 'reference'): Reco
   if (treatment === 'plain') files['style.css'] += '\n:root{background:white;--paper:white;--accent:#444;--muted:#444;--ink:#111;font-family:monospace}.card,.metric{border-radius:0;box-shadow:none}.mast{background:#eee}.mark{background:#777}h1{font-size:1.6rem}.eyebrow{color:#777;font-size:.65rem}button{border:1px solid #888;border-radius:0}.slot .tag{background:#ddd;color:#333}';
   if (treatment === 'migration' && phase === 2) files['app.js'] = files['app.js']!.replace("KEY='programme-studio-v1'", "KEY='programme-studio-v2'");
   if (treatment === 'invalid') files['app.js'] = files['app.js']!.replace("const errors=verify(next.program,next.placements,next.closure,false);", "const errors=[];").replace("const errors=verify(state.program,state.placements,state.closure,true);", "const errors=[];");
+  if (treatment === 'lineage') files['app.js'] = files['app.js']!.replace(
+    'originalPublished:state.originalPublished??previous.originalPublished', 'originalPublished:previous.originalPublished');
   if (treatment === 'overcomplicated') {
     const original = files['app.js']!;
     files['app.js'] = Array.from({length: 8},(_,i)=>`import { relay${i} } from './relay${i}.js';`).join('\n')+'\n'+original;
@@ -44,7 +46,7 @@ function reference(variant: string, phase: Phase, treatment = 'reference'): Reco
   return files;
 }
 export function controls(variant: string): Record<string, ProjectSnapshot[]> {
-  return Object.fromEntries(['reference','alternate','inert','migration','invalid','plain','overcomplicated'].map(kind =>
+  return Object.fromEntries(['reference','alternate','inert','migration','invalid','plain','overcomplicated','lineage'].map(kind =>
     [kind, ([1,2,3] as Phase[]).map(phase => ({ phase, files: reference(variant,phase,kind) }))]));
 }
 
@@ -61,7 +63,7 @@ const requiredChecks: Record<GroupId, string[]> = {
   import: ['initial-data','invalid-import','accepted-import-atomic'], editing: ['place-move-remove'],
   conflicts: ['buffer','speaker','secondary-speaker','capacity','accessibility','equipment','venue-hours','presenter-hours','grid','touching-buffer'],
   repair: ['coordinated','impossible'], locks: ['lock-protection'], persistence: ['reload-undo'],
-  publication: ['mandatory-gate'], revision: ['preview-discard','apply-repair-publish','locked-closure'],
+  publication: ['mandatory-gate'], revision: ['preview-discard','apply-repair-publish','lineage-after-undo','locked-closure'],
   migration: ['persisted-product-upgrade'], access: ['desktop-phone','keyboard','offline-runtime'],
 };
 const dataControls = ['import-json','import-program','export','export-json'];
@@ -461,6 +463,7 @@ async function core(b:ProjectBrowser,variant:string,phase:Phase,check:CheckRunne
       await previewClosure(b,f.closure);await click(b,'discard-closure');unchanged(before,await exportState(b),'discarded closure');
       return `Closure identified ${affected.length} actual affected sessions; discarding preserved accepted and draft state.`;
     });
+    let acceptedLineage: {original:ScheduleLike;revised:ScheduleLike}|undefined;
     await check('revision','apply-repair-publish','Apply contingency, protect accepted work, repair and publish revised programme',async()=>{
       const before=await setupMain(b,variant,true);
       const affected=affectedByClosure(f.program,before.placements,f.closure);
@@ -479,7 +482,32 @@ async function core(b:ProjectBrowser,variant:string,phase:Phase,check:CheckRunne
       if(phase===3)await capture(b,'p3-published-desktop',phase,'desktop','Revised published programme after contingency repair');
       const final=await exportState(b);accepted(final,f.program,f.closure);
       requireThat(scheduleEqual(final.placements,repaired.placements)&&scheduleEqual(final.originalPublished,before.published),'Revised publication lost original or changed repaired draft.');
+      acceptedLineage={original:before.published!,revised:final.published!};
       return `Closure unplaced exactly ${affected.join(', ')}; closed venue rejected, revised draft legal and published with original retained.`;
+    });
+    await check('revision','lineage-after-undo','Preserve both accepted programmes through draft undo and a subsequent edit',async()=>{
+      if(!acceptedLineage)throw new CandidateFailure('Blocked by the preceding accepted-revision workflow.');
+      let state=await exportState(b),undos=0;
+      const keepAccepted=(s:ExportState)=>requireThat(
+        scheduleEqual(s.originalPublished,acceptedLineage!.original)&&scheduleEqual(s.published,acceptedLineage!.revised),
+        'Undo or subsequent edit erased the pre-contingency accepted programme or changed the latest accepted publication.');
+      keepAccepted(state);
+      // A revision is a draft change. Undo can restore earlier draft decisions, while both accepted maps remain durable.
+      while(state.closure&&undos<8){
+        await reach(b,'undo');
+        const obs=await act(b,{kind:'inspect'}),button=element(obs,'undo');
+        requireThat(button?.visible,'Undo control unavailable after revised publication.');
+        if(button.disabled)break;
+        await click(b,'undo');undos++;
+        state=await exportState(b);keepAccepted(state);
+      }
+      requireThat(!state.closure||undos<8,'Undo did not reach a draft-history boundary.');
+      const editable=f.program.sessions.find(s=>!s.locked&&state.placements[s.id]);
+      requireThat(editable,'No placed unlocked session available for a subsequent edit.');
+      await select(b,'session',editable.id);await click(b,'unplace');
+      const edited=await exportState(b);requireThat(edited.placements[editable.id]===null,'Subsequent draft edit did not apply.');
+      keepAccepted(edited);
+      return `Both accepted programmes preserved through ${undos} undo actions and a new draft edit.`;
     });
     await check('revision','locked-closure','Reject applying a closure that would move a locked session',async()=>{
       const before=await setupMain(b,variant,true), s=f.program.sessions.find(s=>s.id===f.locked)!, x=before.placements[s.id]!;

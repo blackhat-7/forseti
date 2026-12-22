@@ -91,7 +91,7 @@ test('real browser evaluator accepts the independently authored reference and re
   const scratch=mkdtempSync(join(dir,'festival-controls-'));
   // Run the positive and sharply targeted negative controls on the real browser seam.
   // Both programme variants and all visual calibration controls are exercised before the experiment.
-  const jobs=[['a','reference'],['b','reference'],['a','inert'],['a','invalid'],['b','migration']] as const;
+  const jobs=[['a','reference'],['b','reference'],['a','inert'],['a','invalid'],['b','migration'],['a','lineage']] as const;
   let cursor=0;
   await Promise.all(Array.from({length:2},async()=>{
     while(cursor<jobs.length){
@@ -101,6 +101,11 @@ test('real browser evaluator accepts the independently authored reference and re
       if(k==='reference')assert.equal(grade.screenshots.length,15);
       if(k==='invalid')assert(grade.groups.some(g=>g.phase===3&&g.id==='publication'&&!g.passed));
       if(k==='migration')assert(grade.groups.some(g=>g.phase===3&&g.id==='migration'&&!g.passed));
+      if(k==='lineage'){
+        const failures=grade.groups.filter(g=>!g.passed);
+        assert.deepEqual(failures.map(g=>[g.phase,g.id]),[[2,'revision'],[3,'revision']]);
+        for(const g of failures)assert(g.checks.some(c=>c.id==='lineage-after-undo'&&!c.passed));
+      }
     }
   }));
 });

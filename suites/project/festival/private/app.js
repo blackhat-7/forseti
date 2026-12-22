@@ -116,7 +116,10 @@ control('unplace').onclick=()=>{
 };
 control('undo').onclick=()=>{
   if(!history.length){status('No change to undo.',true);return}
-  state=history.pop();save();clearRepair();render();status('Previous draft restored.');
+  const previous=history.pop();
+  // Undo restores draft decisions. Accepted publications and the first contingency baseline are enduring records.
+  state={...previous,published:state.published,originalPublished:state.originalPublished??previous.originalPublished};
+  save();clearRepair();render();status('Previous draft restored.');
 };
 control('repair').onclick=()=>{
   if(!state)return;
@@ -142,7 +145,8 @@ control('publish').onclick=()=>{
   if(!state)return;
   const errors=verify(state.program,state.placements,state.closure,true);
   if(errors.length){status('Cannot publish: '+errors.join(' · '),true);return}
-  commit({...state,published:copy(state.placements)},'Programme published successfully.');
+  state={...state,published:copy(state.placements)};
+  save();clearRepair();render();status('Programme published successfully.');
 };
 control('export').onclick=()=>{if(state){control('export-json').value=JSON.stringify(control('closure-venue')?{...state,closure:state.closure??null,originalPublished:state.originalPublished??null}:state,null,2);status('Current state ready to copy.')}};
 render();
