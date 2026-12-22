@@ -50,5 +50,17 @@ export async function projectCommand(root: string, config: Config, args: string[
     const result=importReview(dir,inside(root,path));
     console.log(clean(`Imported review from ${result.reviewer.id}.`));return;
   }
-  throw new Error('Projects: list, controls, run --models ID [--variant a,b], report ID, packet ID, import-review ID PATH, regrade ID.');
+  if (action==='maturity-packet'||action==='maturity-report'||action==='import-maturity') {
+    const { createMaturityReview, importMaturityReview, renderMaturityReport }=await import('./maturity.ts');
+    if(action==='maturity-packet') {
+      const packet=createMaturityReview(dir,run);console.log(`Anchored maturity packet: ${packet.directory}`);return;
+    }
+    if(action==='import-maturity') {
+      if(!path)throw new Error('Provide a structured maturity review JSON path inside the workspace.');
+      importMaturityReview(dir,inside(root,path));console.log('Imported maturity review.');return;
+    }
+    const report=renderMaturityReport(dir,run);
+    writeFileSync(inside(dir,'maturity-report.md'),report,{mode:0o600});console.log(clean(report));return;
+  }
+  throw new Error('Projects: list, controls, run --models ID [--variant a,b], report ID, packet ID, import-review ID PATH, regrade ID, maturity-packet ID, import-maturity ID PATH, maturity-report ID.');
 }
