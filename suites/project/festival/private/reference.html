@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programme Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><span class="mark" aria-hidden="true">✳</span><span><strong>Programme Studio</strong><small>Venue coordination · offline workspace</small></span></div>
+  <div class="mast-actions"><span id="publication" class="pill">No publication</span><button data-testid="publish" class="primary">Publish programme</button></div>
+</header>
+<main>
+  <section class="intro"><div><p class="eyebrow">PROGRAMME OVERVIEW</p><h1 id="title">Build the weekend</h1><p id="summary">Bring in a festival programme to start planning.</p></div><button id="demo" class="secondary">Open example</button></section>
+  <p data-testid="status" class="status" role="status" aria-live="polite">Ready. Import a programme or open the example.</p>
+  <section class="summary-grid" id="counts" aria-label="Programme summary"></section>
+  <div class="workspace">
+    <section class="schedule card" aria-labelledby="schedule-heading">
+      <div class="section-heading"><div><p class="eyebrow">DRAFT TIMETABLE</p><h2 id="schedule-heading">Sessions by day</h2></div><label>Filter sessions<input id="filter" placeholder="Search titles or venues" type="search"></label></div>
+      <div id="schedule-content"></div>
+    </section>
+    <aside class="editor card" aria-labelledby="editor-heading">
+      <p class="eyebrow">SESSION CONTROL</p><h2 id="editor-heading">Arrange a session</h2>
+      <label>Session<select data-testid="session"></select></label>
+      <div id="session-info" data-testid="session-state" class="session-info">Choose a session to see its requirements.</div>
+      <label>Venue<select data-testid="venue"></select></label>
+      <div class="two-fields"><label>Day<select data-testid="day"><option value="1">Saturday</option><option value="2">Sunday</option></select></label><label>Start (minutes)<input data-testid="start" type="number" step="15" min="0" max="1439" value="600"></label></div>
+      <p id="clock" class="muted">10:00</p>
+      <div class="row"><button data-testid="place" class="primary">Save placement</button><button data-testid="unplace" class="secondary">Unplace</button></div>
+      <div class="divider"></div>
+      <h3>Resolve a conflict</h3><p class="muted">Find a legal option, including up to two supporting moves.</p>
+      <button data-testid="repair" class="secondary wide">Find repair</button>
+      <div data-testid="repair-preview" class="preview" aria-live="polite">No repair preview.</div>
+      <div class="row"><button data-testid="apply-repair" class="primary">Apply repair</button><button data-testid="undo" class="secondary">Undo change</button></div>
+    </aside>
+  </div>
+  <!-- CONTINGENCY -->
+  <section class="card data-card"><div><p class="eyebrow">DATA &amp; HANDOFF</p><h2>Bring your own programme</h2><p class="muted">Import a programme or export the full draft and accepted publication. The JSON is local and portable.</p></div><div class="data-cols"><div><label>Programme JSON<textarea data-testid="import-json" rows="5" spellcheck="false" placeholder="Paste the programme JSON"></textarea></label><button data-testid="import-program" class="primary">Import programme</button></div><div><label>Current state JSON<textarea data-testid="export-json" rows="5" readonly spellcheck="false" placeholder="Export the current programme"></textarea></label><button data-testid="export" class="secondary">Prepare export</button></div></div></section>
+</main>
+<footer>Programme Studio · Review, repair and share with confidence.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

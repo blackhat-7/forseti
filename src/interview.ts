@@ -8,7 +8,7 @@
  * interviews/<id>/, never into runs/, so the leaderboard and its fingerprints are untouched.
  */
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -23,6 +23,8 @@ import { CLAUDE_CODE_JUDGE_DENIED, claudeCodeBinary, resultMessage } from './cla
 import { atomicJson, clean, hash, inside, localDir, slug } from './files.ts';
 import { findChrome, inspectPage, type PageReport } from './interview-browser.ts';
 import { blind } from './judge.ts';
+import { claim, onGpu } from './locks.ts';
+import { randomUUID } from 'node:crypto';
 import { listLocalModels, LOCAL } from './local.ts';
 import type { JudgeConfig, ModelConfig } from './types.ts';
 
@@ -724,35 +726,38 @@ export async function interviewCommand(root: string, config: { models: ModelConf
     if (!a.ready) throw new Error(`${m.id}: ${a.note}`);
     if (options.mode === 'harness' && m.provider !== 'claude-code') throw new Error(`${m.id}: harness mode runs Claude Code models; reach a local server's model through a wrapper such as claude-local`);
   }
-  const judge = judgeFrom(config.judge, values.judge);
-  // A wrapper such as claude-local runs whatever the local server serves; record which model that was.
-  const served = models.some(m => m.provider === LOCAL || m.command) ? await listLocalModels(config.local.url) : [];
-  const contexts = Object.fromEntries(served.flatMap(m => (m.contextWindow ? [[m.id, m.contextWindow]] : [])));
-  const scratch = localDir(root, '.tmp/interview');
-  const chrome = findChrome();
-  if (options.parts.includes('craft') && !chrome) throw new Error('Craft probes need Chrome or Chromium; none found. Leave out craft with --parts.');
-  const judgeCall = judgeAsk(judge, options.timeout * 1000, scratch);
-  const outside = options.mode === 'harness' ? mkdtempSync(join(tmpdir(), 'forseti-interview-')) : '';
-  const deps: Deps = {
-    judgeName: `${judge.provider}/${judge.model}`,
-    ask: model => {
-      if (model.provider === LOCAL && !served.some(s => s.id === model.model)) throw new Error(`the local server is not serving ${model.model} now`);
-      if (options.mode === 'harness') return harnessAsk(model, outside, options.timeout * 1000);
-      return model.provider === 'claude-code' ? claudeCodeAsk(model, scratch, options.timeout * 1000) : piAsk(model, config.local.url, contexts, options.maxTokens, options.timeout * 1000);
-    },
-    judge: judgeCall,
-    servedFor: model => (model.provider === LOCAL ? model.model : model.command ? served[0]?.id : undefined),
-    inspect: (html, outDir) => inspectPage(html, outDir, { chrome }),
-    log: line => console.log(clean(line)),
-  };
-  const probes = bank.probes.filter(p => options.parts.includes(p.part) && (!options.probes || options.probes.includes(p.id))).length;
-  console.log(clean(`Interview (${options.mode}): ${models.map(m => `${m.id} (thinking ${m.thinking})`).join(', ')} · ${probes} probes × ${options.repeat} · judge ${deps.judgeName}`));
-  if (outside) console.log(`Harness work folders: ${outside}`);
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  process.on('SIGINT', cancel); process.on('SIGTERM', cancel);
+  const locks = models.some(onGpu) ? claim(root, models, `interview-${randomUUID()}`, 'interview') : [];
   try {
-    const result = await runInterview(root, bank, models, options, deps, controller.signal);
-    console.log(`\n${clean(interviewReport(result))}\n\nSaved interviews/${result.id}/interview.json`);
-  } finally { process.off('SIGINT', cancel); process.off('SIGTERM', cancel); }
+    const judge = judgeFrom(config.judge, values.judge);
+    // A wrapper such as claude-local runs whatever the local server serves; record which model that was.
+    const served = models.some(m => m.provider === LOCAL || m.command) ? await listLocalModels(config.local.url) : [];
+    const contexts = Object.fromEntries(served.flatMap(m => (m.contextWindow ? [[m.id, m.contextWindow]] : [])));
+    const scratch = localDir(root, '.tmp/interview');
+    const chrome = findChrome();
+    if (options.parts.includes('craft') && !chrome) throw new Error('Craft probes need Chrome or Chromium; none found. Leave out craft with --parts.');
+    const judgeCall = judgeAsk(judge, options.timeout * 1000, scratch);
+    const outside = options.mode === 'harness' ? mkdtempSync(join(tmpdir(), 'forseti-interview-')) : '';
+    const deps: Deps = {
+      judgeName: `${judge.provider}/${judge.model}`,
+      ask: model => {
+        if (model.provider === LOCAL && !served.some(s => s.id === model.model)) throw new Error(`the local server is not serving ${model.model} now`);
+        if (options.mode === 'harness') return harnessAsk(model, outside, options.timeout * 1000);
+        return model.provider === 'claude-code' ? claudeCodeAsk(model, scratch, options.timeout * 1000) : piAsk(model, config.local.url, contexts, options.maxTokens, options.timeout * 1000);
+      },
+      judge: judgeCall,
+      servedFor: model => (model.provider === LOCAL ? model.model : model.command ? served[0]?.id : undefined),
+      inspect: (html, outDir) => inspectPage(html, outDir, { chrome }),
+      log: line => console.log(clean(line)),
+    };
+    const probes = bank.probes.filter(p => options.parts.includes(p.part) && (!options.probes || options.probes.includes(p.id))).length;
+    console.log(clean(`Interview (${options.mode}): ${models.map(m => `${m.id} (thinking ${m.thinking})`).join(', ')} · ${probes} probes × ${options.repeat} · judge ${deps.judgeName}`));
+    if (outside) console.log(`Harness work folders: ${outside}`);
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    process.on('SIGINT', cancel); process.on('SIGTERM', cancel);
+    try {
+      const result = await runInterview(root, bank, models, options, deps, controller.signal);
+      console.log(`\n${clean(interviewReport(result))}\n\nSaved interviews/${result.id}/interview.json`);
+    } finally { process.off('SIGINT', cancel); process.off('SIGTERM', cancel); }
+  } finally { for (const lock of locks) rmSync(lock, { force: true }); }
 }

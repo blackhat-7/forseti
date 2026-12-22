@@ -1,0 +1,12 @@
+<section class="card contingency">
+  <div><p class="eyebrow">CONTINGENCY PLANNING</p><h2>Compare an emergency revision</h2><p class="muted">Preview the consequences of a venue closure. Protect the accepted programme while repairing the draft.</p></div>
+  <div class="contingency-fields">
+    <label>Closed venue<select data-testid="closure-venue"></select></label>
+    <label>Day<select data-testid="closure-day"><option value="1">Saturday</option><option value="2">Sunday</option></select></label>
+    <label>From (minutes)<input data-testid="closure-start" type="number" value="720" min="0" max="1439" step="15"></label>
+    <label>Until (minutes)<input data-testid="closure-end" type="number" value="900" min="1" max="1440" step="15"></label>
+  </div>
+  <div data-testid="closure-preview" class="preview" aria-live="polite">No closure preview.</div>
+  <div class="row"><button data-testid="preview-closure" class="secondary">Preview impact</button><button data-testid="apply-closure" class="primary">Apply revision</button><button data-testid="discard-closure" class="secondary">Discard preview</button></div>
+</section>
+<script type="module" src="contingency.js"></script>

@@ -1019,6 +1019,28 @@ test('sections are rounded cards with their title in the border, and plain headi
   assert.match(narrow, /Models/);
 });
 
+test('Projects is a separate eighth view of saved project attempts', () => {
+  const f = fixture('subscription', 60);
+  const root = mkdtempSync(join(process.cwd(), '.tmp/ui-projects-'));
+  f.app.root = root;
+  try {
+    const dir = join(root, 'project-runs', 'project-one');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'run.json'), JSON.stringify({ schema: 1, id: 'project-one', kind: 'project', created: '2026-01-01T00:00:00Z',
+      title: 'Festival programme planner', status: 'completed', models: [{ id: 'nano', label: 'Nano' }], planned: [{ modelId: 'nano', variant: 'a' }],
+      attempts: [{ id: '001', modelId: 'nano', variant: 'a', status: 'completed', stages: [{ phase: 1, status: 'finished', elapsedMs: 60000 }],
+        grade: { releaseReady: true, groups: [{ phase: 3, passed: true }] } }] }));
+    f.key('8');
+    const text = flat(f.ui.render(100));
+    assert.match(text, /Projects/);
+    assert.match(text, /Festival programme planner/);
+    assert.match(text, /release-ready/);
+    assert.match(text, /project report project-one/);
+    f.key('1');
+    assert.doesNotMatch(flat(f.ui.render(100)), /Festival programme planner/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('the home leaderboard stays inside the window however many models it holds', () => {
   const tasks = (['basic', 'standard', 'hard'] as const).flatMap(tier => [1, 2, 3].map(k => ({ id: `${tier}${k}`, title: `${tier} ${k}`, hash: `${tier}${k}`, tier })));
   for (const n of [2, 6, 12, 20]) {

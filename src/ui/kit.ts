@@ -85,7 +85,7 @@ export function meter(rate: number, width: number, color: RGB, extra = 0, dim = 
 export const bold = (s: string) => `\x1b[1m${s}\x1b[22m`;
 export const theme = { selectedPrefix: accent, selectedText: accent, description: muted, scrollInfo: faint, noMatch: amber };
 export const italic = (s: string) => `\x1b[3m${s}\x1b[23m`;
-export const tabs = ['Home', 'Interview', 'Live', 'Models', 'Tests', 'Runs', 'Settings'];
+export const tabs = ['Home', 'Interview', 'Live', 'Models', 'Tests', 'Runs', 'Settings', 'Projects'];
 /** Plain names for what a test is graded on; the dimension ids are rubric vocabulary. */
 export const GRADED_ON: Record<Task['dimensions'][number], string> = { correctness: 'correct answer', instructions: 'output format', tools: 'tool use', design: 'code design', hygiene: 'safe-code gate' };
 export const THINKING: ModelConfig['thinking'][] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];

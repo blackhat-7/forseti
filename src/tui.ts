@@ -18,9 +18,10 @@ import { comparisonPage, runLine } from './ui/board.ts';
 import { LiveWatch } from './ui/live.ts';
 import { LiveView, homeCard } from './ui/running.ts';
 import { InterviewBoard } from './ui/interview.ts';
+import { listProjectRuns } from '../project/store.ts';
 
-/** Tab positions, in the order `tabs` names them and keys 1–7 select them. */
-const HOME = 0, INTERVIEW = 1, LIVE = 2, MODELS = 3, TESTS = 4, RUNS = 5, SETTINGS = 6;
+/** Tab positions, in the order `tabs` names them and keys 1–8 select them. */
+const HOME = 0, INTERVIEW = 1, LIVE = 2, MODELS = 3, TESTS = 4, RUNS = 5, SETTINGS = 6, PROJECTS = 7;
 /** The header's brand mark; `headerHits` needs its exact width to know where the pills start. */
 const BRAND = '◆ forseti';
 type UIApp = Pick<App, 'root' | 'version' | 'config' | 'suite' | 'runs' | 'catalog' | 'localModels' | 'persist' | 'refresh' | 'run' | 'compare' | 'exportReport' | 'leaderboard' | 'leaderboards' | 'addModel' | 'addTest' | 'authFor' | 'setLocalUrl' | 'probeLocal'>;
@@ -33,10 +34,12 @@ export class Dashboard implements Component, Focusable {
   private input = new Input({ prompt: '› ' });
   private list?: SelectList;
   private tab = HOME;
-  private selection = [0, 0, 0, 0, 0, 0, 0];
+  private selection = [0, 0, 0, 0, 0, 0, 0, 0];
   private interviews?: InterviewBoard;
   /** Whether the last header drew its tabs closed up; clicks on the tabs follow what was drawn. */
   private compactTabs = false;
+  private shortBrand = false;
+  private headerLabels = tabs;
   private interview(): InterviewBoard { return (this.interviews ??= new InterviewBoard(this.app.root)); }
   private dialog?: Dialog;
   private message = '';
@@ -112,7 +115,7 @@ export class Dashboard implements Component, Focusable {
     const tries = this.live?.trials.length ?? 0, finished = tries > this.tries;
     this.tries = tries;
     if (finished || (ended && !this.controller)) void this.app.refresh().then(() => this.repaint());
-    if (changed || ended || (this.watcher.id && second !== this.second)) { this.second = second; this.repaint(); }
+    if (changed || ended || ((this.watcher.id || this.tab === PROJECTS) && second !== this.second)) { this.second = second; this.repaint(); }
   }
   /** Rows the body region actually gets: the window minus the 3-line header and 3-line footer. */
   private bodyRows(): number { return Math.max(8, Math.min(200, Math.trunc(this.rows()) || 24) - 6); }
@@ -122,7 +125,7 @@ export class Dashboard implements Component, Focusable {
 
   private listLength(): number {
     return this.tab === MODELS ? this.app.config.models.length : this.tab === TESTS ? this.tasks().length
-      : this.tab === SETTINGS ? JUDGE_FIELDS.length + 1 : this.tab === RUNS ? this.app.runs.length : 0;
+      : this.tab === SETTINGS ? JUDGE_FIELDS.length + 1 : this.tab === RUNS ? this.app.runs.length : this.tab === PROJECTS ? listProjectRuns(this.app.root).length : 0;
   }
   private tasks() { return this.app.suite.tasks.filter(t => !this.app.config.removedTests.includes(t.id)); }
   private enabledTasks() { return this.tasks().filter(t => !this.app.config.disabledTests.includes(t.id)); }
@@ -180,8 +183,8 @@ export class Dashboard implements Component, Focusable {
     if (this.dialog) { if (!this.controller || this.dialog === 'cancel') this.dialogKey(data); return; }
     // Looking around is always allowed. A run is long, and being pinned to one screen while it
     // works is why a cancelled run felt like it had vanished.
-    if (key('tab') || key('shift+tab') || key('left') || key('right') || /^[1-7]$/.test(data)) {
-      this.tab = /^[1-7]$/.test(data) ? Number(data) - 1 : (this.tab + (key('shift+tab') || key('left') ? tabs.length - 1 : 1)) % tabs.length;
+    if (key('tab') || key('shift+tab') || key('left') || key('right') || /^[1-8]$/.test(data)) {
+      this.tab = /^[1-8]$/.test(data) ? Number(data) - 1 : (this.tab + (key('shift+tab') || key('left') ? tabs.length - 1 : 1)) % tabs.length;
       return;
     }
     if (data === '?') { this.dialog = 'help'; return; }
@@ -192,6 +195,11 @@ export class Dashboard implements Component, Focusable {
       if (this.tab === INTERVIEW) { this.scrollBy(key('up') || data === 'k' ? -1 : 1); return; }
       const rows = this.listLength();
       this.selection[this.tab] = Math.max(0, Math.min(rows - 1, this.selection[this.tab]! + (key('up') || data === 'k' ? -1 : 1)));
+      return;
+    }
+    if (this.tab === PROJECTS) {
+      if (data === 'r') this.message = 'Start a project from the CLI: npm start -- project run --models ID';
+      if (data === 'R') this.repaint();
       return;
     }
     // Everything past here changes configuration or starts work, and waits for the run to end.
@@ -511,6 +519,7 @@ export class Dashboard implements Component, Focusable {
       [TESTS]: 'space toggle   a add   d remove   u restore',
       [RUNS]: 'space select   c compare   L leaderboard   ⏎ evidence   e export',
       [SETTINGS]: 'space change   − + rounds',
+      [PROJECTS]: '↑↓ select   r run command   R refresh',
     }[this.tab] ?? '';
   }
 
@@ -560,16 +569,18 @@ export class Dashboard implements Component, Focusable {
     // A live run gets a filled LIVE chip when there is room for it, else a green dot.
     const live = `${chip(CHIP_GREEN, '● LIVE')} ${green(summary)}`;
     const header = (compact: boolean) => {
-      const pills = tabs.map((t, i) => (i === this.tab ? pill(` ${t} `) : muted(compact ? t : ` ${t} `))).join(' ');
-      const brand = `${bold(gradient(compact ? BRAND[0]! : BRAND, PALETTE.accent, PALETTE.cyan))}  ${pills}`;
+      const short = compact && busy;
+      const labels = tabs.map((t,i)=>short && i===PROJECTS && i!==this.tab ? 'Proj' : t);
+      const pills = labels.map((t, i) => (i === this.tab ? pill(` ${t} `) : muted(compact ? t : ` ${t} `))).join(' ');
+      const brand = `${bold(gradient(short ? BRAND[0]! : BRAND, PALETTE.accent, PALETTE.cyan))}  ${pills}`;
       const status = width < 72 ? '' : !busy ? faint(summary) : width_(brand) + width_(live) + 2 <= outer ? live : green(`● ${summary}`);
-      return { brand, status, fits: width_(brand) + width_(status) + 2 <= outer };
+      return { brand, status, labels, short, fits: width_(brand) + width_(status) + 2 <= outer };
     };
-    // Seven tabs leave a running run's status no room at 80 columns; the tabs close up (the
-    // brand keeps only its mark) rather than hide the run. Idle, the summary is the one to give way.
+    // The tabs close up at narrower widths so the new Projects view stays reachable.
     const full = header(false), tight = header(true);
-    this.compactTabs = !full.fits && busy && tight.fits;
-    const { brand, status } = this.compactTabs ? tight : full;
+    this.compactTabs = busy ? !full.fits : width_(full.brand) > outer;
+    const { brand, status, labels, short } = this.compactTabs ? tight : full;
+    this.headerLabels = labels; this.shortBrand = short;
     row();
     row(spreadAt(brand, status, outer));
     row(glowline(outer));
@@ -698,6 +709,30 @@ export class Dashboard implements Component, Focusable {
         row();
       }
       prose('Validate a reviewer before trusting it: npm run test:judge reports how often it agrees with your recorded standard.', faint);
+    } else if (this.tab === PROJECTS) {
+      head('Projects', 'Long-horizon product delivery');
+      const projects = listProjectRuns(this.app.root);
+      if (projects.length === 0) prose('No project runs yet. Start with npm start -- project controls.', faint);
+      else {
+        const selected = Math.min(this.selection[PROJECTS]!, projects.length - 1);
+        for (const [i, project] of projects.entries()) {
+          const marker = i === selected ? accent('›') : faint(' ');
+          row(`${marker} ${plain(project.created).slice(0,16).replace('T',' ')}  ${plain(project.kind ?? 'project')}  ${plain(project.status)}  ${project.attempts.filter(a=>a.status==='completed').length}/${project.planned.length}`);
+        }
+        row();
+        const project = projects[selected]!;
+        prose(project.title, bold);
+        for (const attempt of project.attempts) {
+          const name=project.models.find(m=>m.id===attempt.modelId)?.label??attempt.modelId;
+          const finalGroups=attempt.grade?.groups.filter(g=>g.phase===3)??[];
+          prose(`${name} · variant ${attempt.variant} · ${attempt.status}${attempt.grade ? ` · ${finalGroups.filter(g=>g.passed).length}/${finalGroups.length} final workflows · ${attempt.grade.releaseReady?'release-ready':'blocked'}` : ''}`);
+          for (const stage of attempt.stages) prose(`  phase ${stage.phase} · ${stage.status} · ${(stage.elapsedMs/60000).toFixed(1)} min`, faint);
+          if (attempt.currentPhase) prose(`  phase ${attempt.currentPhase} · ${attempt.activity??'working'}`, accent);
+          if (attempt.error) prose(attempt.error, amber);
+        }
+        row();
+        prose(`Report: npm start -- project report ${project.id}`, muted);
+      }
     } else if (this.tab === INTERVIEW) {
       row();
       const view = this.interview().render(inner);
@@ -763,8 +798,8 @@ export class Dashboard implements Component, Focusable {
   }
   /** Each tab's pill in the header row, where `draw` puts it: margin, name, two spaces, then pills one space apart. */
   private headerHits(): typeof this.hits {
-    let x = 2 + (this.compactTabs ? 1 : width_(BRAND)) + 2;
-    return tabs.map((t, i) => {
+    let x = 2 + (this.shortBrand ? 1 : width_(BRAND)) + 2;
+    return this.headerLabels.map((t, i) => {
       const padded = !this.compactTabs || i === this.tab;
       const hit = { region: 'header' as const, line: 1, x0: x, x1: x + t.length + (padded ? 2 : 0), act: () => { this.tab = i; } };
       x = hit.x1 + 1;
@@ -889,7 +924,7 @@ export class Dashboard implements Component, Focusable {
       head('Keys');
       row();
       for (const [keys, what] of [
-        ['tab · ←→ · 1–7', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
+        ['tab · ←→ · 1–8', 'switch view'], ['↑↓ · j k', 'move'], ['space', 'toggle or select'],
         ['⏎ · l', 'interview: open the selected row; on a question, the whole answer'], ['h · ⌫', 'interview: back one level, as esc and q are'], ['[ ]', 'interview: the same page for the previous / next model'], ['t', 'interview: the model alone / with tools'],
         ['click', 'select a row; a double click opens it, as ⏎ does'],
         ['a', 'add model or test'], ['d', 'remove, with confirmation'], ['u', 'restore last removed test'],

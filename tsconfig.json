@@ -4,5 +4,5 @@
     "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true, "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts"]
+  "include": ["src/**/*.ts", "project/**/*.ts", "suites/project/**/*.ts", "tests/**/*.ts", "tools/**/*.ts"]
 }

@@ -4,6 +4,7 @@ node_modules/
 .state/
 runs/
 interviews/
+project-runs/
 *.tsbuildinfo
 __pycache__/
 

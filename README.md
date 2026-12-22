@@ -53,6 +53,8 @@ A run only makes the tries that are missing. Anything already on record under th
 
 ![Interview](docs/tui-interview.svg)
 
+**Projects: long-horizon products,** with phase outcomes, actual functional evidence, and independent blind reviews. See [the project benchmark](docs/project.md).
+
 **Runs: every run,** with the evidence behind each check one key away.
 
 ![Runs](docs/tui-runs.svg)
@@ -61,7 +63,7 @@ A run only makes the tries that are missing. Anything already on record under th
 
 ![Tests](docs/tui-tests.svg)
 
-Keys: `1`–`7` switch tabs, `r` starts a run, `?` lists everything else.
+Keys: `1`–`8` switch tabs, `r` starts a task run, `?` lists everything else.
 
 ## What it tests
 
@@ -89,6 +91,7 @@ The model gets a terminal with `gcloud`, `kubectl`, `psql` and `gsutil` and is n
 | `npm start -- regrade` | grade saved tries again after a grader change, without calling a model |
 | `npm start -- tells` | where a model suspected an ops task was staged, so the fake estate can be made more convincing |
 | `npm run interview -- --models A,B [--mode harness]` | the judgment interview: 20 short probes of foresight, priorities, creativity, craft and decisions, apart from the tasks |
+| `npm start -- project list` / `project controls` / `project run --models ID` | the separate full-project benchmark, with phase snapshots and blind review |
 | `npm test` · `npm run test:suite` | framework tests · check every grader against its reference and flawed answer |
 
 ## Learn more
